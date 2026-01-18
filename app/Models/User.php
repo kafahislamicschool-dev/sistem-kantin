@@ -21,7 +21,20 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'role',  // admin, cashier, parent
+        'phone',
     ];
+
+    // Helper buat cek role
+    public function isAdmin() { return $this->role === 'admin'; }
+    public function isCashier() { return $this->role === 'cashier'; }
+    public function isParent() { return $this->role === 'parent'; }
+
+    // Relasi: Satu Orang Tua bisa punya banyak anak (Siswa)
+    public function students()
+    {
+        return $this->hasMany(Student::class, 'user_id');
+    }
 
     /**
      * The attributes that should be hidden for serialization.
