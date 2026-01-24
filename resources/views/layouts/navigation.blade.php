@@ -21,15 +21,23 @@
                     @endif
 
                     @if(auth()->user()->role === 'admin')
-                        <x-nav-link href="#" :active="request()->routeIs('products.*')">
-                            {{ __('Produk') }}
+                        
+                        <x-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
+                            {{ __('📦 Kelola Produk') }}
                         </x-nav-link>
-                        <x-nav-link href="#" :active="request()->routeIs('students.*')">
-                            {{ __('Siswa') }}
+                        
+                        <x-nav-link :href="route('students.index')" :active="request()->routeIs('students.*')">
+                            {{ __('👨‍🎓 Data Siswa') }}
                         </x-nav-link>
-                        <x-nav-link href="#" :active="request()->routeIs('reports.*')">
-                            {{ __('Laporan') }}
+
+                        <x-nav-link :href="route('transactions.index')" :active="request()->routeIs('transactions.*')">
+                            {{ __('📈 Laporan') }}
                         </x-nav-link>
+
+                        <x-nav-link :href="route('integrations.index')" :active="request()->routeIs('integrations.*')">
+                            {{ __('🔄 Integrasi DB') }}
+                        </x-nav-link>
+                        
                     @endif
 
                 </div>
