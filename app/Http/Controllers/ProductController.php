@@ -65,7 +65,7 @@ class ProductController extends Controller
             'stock' => 'required|integer|min:0',
             'type' => 'required|in:own_stock,consignment',
             'supplier_id' => 'nullable|exists:suppliers,id',
-            'profit_share_percent' => 'nullable|integer|min:0|max:100', // Validasi persen (0-100)
+            //'profit_share_percent' => 'nullable|integer|min:0|max:100', // Validasi persen (0-100)
         ]);
 
         Product::create($validated);
@@ -95,7 +95,7 @@ class ProductController extends Controller
             'stock' => 'required|integer|min:0',
             'type' => 'required|in:own_stock,consignment',
             'supplier_id' => 'nullable|exists:suppliers,id',
-            'profit_share_percent' => 'nullable|integer|min:0|max:100',
+            //'profit_share_percent' => 'nullable|integer|min:0|max:100',
         ]);
 
         $product->update($validated);

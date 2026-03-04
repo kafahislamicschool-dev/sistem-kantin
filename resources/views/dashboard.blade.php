@@ -1,122 +1,161 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-primary">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+        <h2 class="font-bold text-2xl text-gray-800 leading-tight flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
-            Dashboard Admin
+            Dashboard Kantin
         </h2>
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+    <div class="py-12 bg-gray-50">
+        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border border-gray-100 p-6">
-                <div class="flex items-center gap-4">
-                    <div class="p-3 bg-yellow-100 text-yellow-600 rounded-full">
-                        <span class="text-2xl">👋</span>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-blue-500 p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-sm text-gray-500 font-bold uppercase tracking-wider">Omzet Kas Masuk</p>
+                            <h3 class="text-2xl font-black text-gray-800">Rp {{ number_format($todayIncome, 0, ',', '.') }}</h3>
+                        </div>
                     </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-gray-800">Halo, Admin Kantin!</h3>
-                        <p class="text-gray-500 text-sm">Berikut adalah ringkasan operasional kantin hari ini.</p>
+                </div>
+
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-red-500 p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-sm text-red-500 font-bold uppercase tracking-wider text-opacity-70">Wajib Setor Supplier</p>
+                            <h3 class="text-2xl font-black text-red-600">Rp {{ number_format($totalToSupplier, 0, ',', '.') }}</h3>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-green-500 p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-sm text-green-500 font-bold uppercase tracking-wider">Net Profit Sekolah</p>
+                            <h3 class="text-2xl font-black text-green-600">Rp {{ number_format($netSchoolProfit, 0, ',', '.') }}</h3>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-purple-500 p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-purple-100 text-purple-600 mr-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 118 0v4M5 9h14l1 12H4L5 9z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-sm text-purple-500 font-bold uppercase tracking-wider">Total Transaksi</p>
+                            <h3 class="text-2xl font-black text-purple-600">{{ $todayTransactionCount }} Nota</h3>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 
-                <div class="bg-gradient-to-br from-green-500 to-emerald-600 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden group">
-                    <div class="absolute right-0 top-0 opacity-10 transform translate-x-2 -translate-y-2 group-hover:scale-110 transition duration-500">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                    </div>
-                    
-                    <p class="text-green-100 text-sm font-medium relative z-10">Pemasukan Hari Ini</p>
-                    <h4 class="text-3xl font-bold mt-1 relative z-10">Rp {{ number_format($todayIncome, 0, ',', '.') }}</h4>
-                    
-                    <div class="mt-4 inline-flex items-center px-2 py-1 rounded bg-white/20 text-xs text-green-50 relative z-10">
-                        <span class="font-bold mr-1">{{ $todayTransactionCount }}</span> Transaksi Sukses
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm flex items-center justify-between group hover:shadow-md transition">
-                    <div>
-                        <p class="text-gray-500 text-sm font-medium">Total Siswa Terdaftar</p>
-                        <h4 class="text-3xl font-bold text-gray-800 mt-1">{{ $totalStudents }}</h4>
-                        <a href="{{ route('students.index') }}" class="text-xs text-primary font-bold hover:underline mt-2 inline-flex items-center gap-1">
-                            Kelola Siswa 
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
-                        </a>
-                    </div>
-                    <div class="p-4 bg-blue-50 text-blue-600 rounded-2xl group-hover:bg-blue-100 transition">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                <div class="bg-white shadow-sm sm:rounded-2xl p-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        🔥 Produk Terlaris Hari Ini
+                    </h3>
+                    <div class="space-y-4">
+                        @forelse($topProducts as $top)
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100">
+                            <div class="flex items-center gap-3">
+                                <span class="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs">{{ $loop->iteration }}</span>
+                                <div>
+                                    <p class="font-bold text-gray-800">{{ $top->product->name }}</p>
+                                    <p class="text-xs text-gray-400 capitalize">{{ $top->product->type == 'own_stock' ? 'Stok Sendiri' : 'Barang Titipan' }}</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="font-black text-blue-600">{{ $top->total_qty }}x</p>
+                                <p class="text-[10px] text-gray-400 uppercase font-bold">Terjual</p>
+                            </div>
+                        </div>
+                        @empty
+                        <p class="text-center text-gray-400 py-10 italic text-sm">Belum ada penjualan hari ini</p>
+                        @endforelse
                     </div>
                 </div>
 
-                <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm flex items-center justify-between group hover:shadow-md transition">
-                    <div>
-                        <p class="text-gray-500 text-sm font-medium">Total Menu / Produk</p>
-                        <h4 class="text-3xl font-bold text-gray-800 mt-1">{{ $totalProducts }}</h4>
-                        <a href="{{ route('products.index') }}" class="text-xs text-primary font-bold hover:underline mt-2 inline-flex items-center gap-1">
-                            Cek Inventory 
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
-                        </a>
-                    </div>
-                    <div class="p-4 bg-orange-50 text-orange-600 rounded-2xl group-hover:bg-orange-100 transition">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-                    </div>
-                </div>
-            </div>
-
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border border-gray-100">
-                <div class="px-6 py-4 border-b border-gray-100 bg-red-50 flex items-center gap-2">
-                    <div class="p-1 bg-red-100 rounded-full text-red-600 animate-pulse">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
-                        </svg>
-                    </div>
-                    <h3 class="font-bold text-red-700">Perhatian: Stok Menipis (< 5)</h3>
-                </div>
-                
-                <div class="p-0">
-                    @if(isset($lowStockProducts) && $lowStockProducts->count() > 0)
+                <div class="bg-white shadow-sm sm:rounded-2xl p-6 border-2 border-red-50">
+                    <h3 class="text-lg font-bold text-red-600 mb-4 flex items-center gap-2">
+                        ⚠️ Stok Kritis (Segera Restok)
+                    </h3>
+                    <div class="overflow-hidden">
                         <table class="min-w-full divide-y divide-gray-200">
                             <thead class="bg-gray-50">
                                 <tr>
-                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama Produk</th>
-                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sisa Stok</th>
-                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Aksi</th>
+                                    <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase">Produk</th>
+                                    <th class="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase">Sisa</th>
+                                    <th class="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody class="bg-white divide-y divide-gray-100">
-                                @foreach($lowStockProducts as $product)
-                                <tr class="hover:bg-red-50/30 transition">
-                                    <td class="px-6 py-4 whitespace-nowrap">
-                                        <div class="text-sm font-bold text-gray-800">{{ $product->name }}</div>
-                                        <div class="text-xs text-gray-500 font-mono">{{ $product->sku }}</div>
-                                    </td>
-                                    <td class="px-6 py-4 whitespace-nowrap">
-                                        <span class="px-3 py-1 text-xs font-bold rounded-full bg-red-100 text-red-700 border border-red-200">
-                                            {{ $product->stock }} Unit
+                            <tbody class="divide-y divide-gray-200">
+                                @forelse($lowStockProducts as $low)
+                                <tr>
+                                    <td class="px-4 py-4 whitespace-nowrap text-sm font-bold text-gray-800">{{ $low->name }}</td>
+                                    <td class="px-4 py-4 whitespace-nowrap text-center">
+                                        <span class="px-3 py-1 rounded-full text-xs font-black {{ $low->stock <= 2 ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700' }}">
+                                            {{ $low->stock }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                        <a href="{{ route('products.edit', $product->id) }}" class="text-primary hover:text-sky-700 font-bold text-xs bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition">
-                                            + Restock
-                                        </a>
+                                    <td class="px-4 py-4 whitespace-nowrap text-right">
+                                        <a href="{{ route('products.edit', $low->id) }}" class="text-blue-600 hover:underline text-xs font-bold">Restok</a>
                                     </td>
                                 </tr>
-                                @endforeach
+                                @empty
+                                <tr>
+                                    <td colspan="3" class="px-4 py-10 text-center text-gray-400 italic text-sm">Semua stok masih aman</td>
+                                </tr>
+                                @endforelse
                             </tbody>
                         </table>
-                    @else
-                        <div class="p-8 text-center">
-                            <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-100 text-green-500 mb-3">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                            </div>
-                            <h3 class="text-gray-800 font-medium">Stok Aman!</h3>
-                            <p class="text-gray-500 text-sm mt-1">Tidak ada produk yang stoknya di bawah 5 unit.</p>
-                        </div>
-                    @endif
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
+                <div class="bg-white p-6 rounded-2xl shadow-sm flex items-center justify-between border border-gray-100">
+                    <div>
+                        <p class="text-xs font-bold text-gray-400 uppercase">Total Siswa Terdaftar</p>
+                        <h4 class="text-2xl font-black text-gray-800">{{ $totalStudents }} Orang</h4>
+                    </div>
+                    <div class="p-4 bg-blue-50 text-blue-500 rounded-xl">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                        </svg>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm flex items-center justify-between border border-gray-100">
+                    <div>
+                        <p class="text-xs font-bold text-gray-400 uppercase">Koleksi Menu Kantin</p>
+                        <h4 class="text-2xl font-black text-gray-800">{{ $totalProducts }} Item</h4>
+                    </div>
+                    <div class="p-4 bg-orange-50 text-orange-500 rounded-xl">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                        </svg>
+                    </div>
                 </div>
             </div>
 

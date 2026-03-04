@@ -6,7 +6,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\IntegrationController; // <-- Tambah Import ini biar rapi
+use App\Http\Controllers\IntegrationController;
 use App\Http\Middleware\IsAdmin;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
@@ -17,73 +17,84 @@ use Illuminate\Support\Facades\Auth;
 |--------------------------------------------------------------------------
 */
 
-// Halaman Depan (Landing Page)
+// 1. Halaman Utama
 Route::get('/', function () {
     return view('welcome');
 });
 
-// --- LOGIC DASHBOARD & REDIRECT ROLE ---
+// 2. Logic Dashboard & Redirect Role
 Route::get('/dashboard', function () {
     /** @var \App\Models\User $user */
     $user = Auth::user();
 
-    // 1. Jika KASIR yang login -> Lempar langsung ke POS (Mesin Kasir)
+    // Jika KASIR login -> Langsung ke POS
     if ($user->role === 'cashier') {
         return redirect()->route('pos.index');
     }
 
-    // 2. Jika ADMIN yang login -> Panggil Controller Dashboard (tampil grafik/statistik)
+    // Jika ADMIN login -> Tampilkan Dashboard Statistik
     return app(DashboardController::class)->index();
 
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 
-// --- GROUP ROUTE YANG BUTUH LOGIN (AUTH) ---
+// --- GROUP AUTH (Semua user harus login) ---
 Route::middleware('auth')->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | GROUP KHUSUS ADMIN (Middleware IsAdmin)
+    | KHUSUS ADMIN (Middleware IsAdmin)
     |--------------------------------------------------------------------------
     */
     Route::middleware(IsAdmin::class)->group(function () {
         
-        // 1. Route Produk (Inventory)
+        // A. Manajemen Produk (Inventory)
         Route::resource('products', ProductController::class);
 
-        // 2. Route Siswa (Manajemen Siswa & NFC)
-        // 🔥 PENTING: Route custom (Import/Topup) harus DI ATAS resource!
-        Route::post('students/import', [StudentController::class, 'import'])->name('students.import'); // <-- INI YANG TADI HILANG
+        // 🔥 MENU SUPPLIER (INI YANG BARU BRO)
+        // Rute settle HARUS di atas resource biar gak error
+        Route::post('suppliers/{supplier}/settle', [App\Http\Controllers\SupplierController::class, 'settle'])->name('suppliers.settle');
+        Route::resource('suppliers', App\Http\Controllers\SupplierController::class);
+
+        // B. Manajemen Siswa & NFC
+        // Catatan: Route custom ditaruh di atas resource agar tidak bentrok dengan {student}
+        Route::post('students/import', [StudentController::class, 'import'])->name('students.import');
         Route::post('students/{student}/topup', [StudentController::class, 'topUp'])->name('students.topup');
         Route::resource('students', StudentController::class);
 
-        // 3. Route Laporan Transaksi
+        // C. Laporan Transaksi
         Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
         Route::get('/transactions/export', [TransactionController::class, 'export'])->name('transactions.export'); 
         Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])->name('transactions.show');
 
-        // 4. Route Integrasi Database (Setting & Sync)
-        Route::get('/integration', [IntegrationController::class, 'index'])->name('integrations.index');
-        Route::post('/integration/update', [IntegrationController::class, 'update'])->name('integrations.update');
-        Route::post('/integration/sync', [IntegrationController::class, 'sync'])->name('integrations.sync');
-        
+        // D. Integrasi & Sinkronisasi DB Luar
+        Route::prefix('integration')->name('integrations.')->group(function () {
+            Route::get('/', [IntegrationController::class, 'index'])->name('index');
+            Route::post('/update', [IntegrationController::class, 'update'])->name('update');
+            Route::post('/sync', [IntegrationController::class, 'sync'])->name('sync');
+        });
     });
 
 
     /*
     |--------------------------------------------------------------------------
-    | ROUTE UMUM (Admin & Kasir)
+    | UMUM (Admin & Kasir Bisa Akses)
     |--------------------------------------------------------------------------
     */
 
-    // 1. Routes System Kantin (POS - Mesin Kasir)
-    Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
-    Route::post('/pos/pay', [PosController::class, 'store'])->name('pos.pay');
+    // E. System Kantin (POS)
+    Route::prefix('pos')->name('pos.')->group(function () {
+        Route::get('/', [PosController::class, 'index'])->name('index');
+        Route::post('/pay', [PosController::class, 'store'])->name('pay');
+        Route::get('/print/{transaction}', [PosController::class, 'printReceipt'])->name('print');
+    });
 
-    // 2. Routes Profile Bawaan Laravel Breeze
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    // F. Profile Settings (Breeze)
+    Route::prefix('profile')->name('profile.')->group(function () {
+        Route::get('/', [ProfileController::class, 'edit'])->name('edit');
+        Route::patch('/', [ProfileController::class, 'update'])->name('update');
+        Route::delete('/', [ProfileController::class, 'destroy'])->name('destroy');
+    });
 });
 
 require __DIR__.'/auth.php';
