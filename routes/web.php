@@ -70,6 +70,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/transactions/export', [TransactionController::class, 'export'])->name('transactions.export'); 
         Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])->name('transactions.show');
 
+        // 🔥 TAMBAHIN BARIS INI BUAT MENU RIWAYAT TOPUP:
+        Route::get('/topups', [App\Http\Controllers\TopupController::class, 'index'])->name('topups.index');
+
         // D. Integrasi & Sinkronisasi DB Luar
         Route::prefix('integration')->name('integrations.')->group(function () {
             Route::get('/', [IntegrationController::class, 'index'])->name('index');
