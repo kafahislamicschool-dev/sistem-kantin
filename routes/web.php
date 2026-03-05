@@ -56,6 +56,9 @@ Route::middleware('auth')->group(function () {
         Route::post('suppliers/{supplier}/settle', [App\Http\Controllers\SupplierController::class, 'settle'])->name('suppliers.settle');
         Route::resource('suppliers', App\Http\Controllers\SupplierController::class);
 
+        // 🔥 TAMBAHIN BARIS INI BUAT MENU MANAJEMEN USER:
+        Route::resource('users', App\Http\Controllers\UserController::class);
+
         // B. Manajemen Siswa & NFC
         // Catatan: Route custom ditaruh di atas resource agar tidak bentrok dengan {student}
         Route::post('students/import', [StudentController::class, 'import'])->name('students.import');

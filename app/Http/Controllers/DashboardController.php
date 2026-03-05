@@ -16,42 +16,54 @@ class DashboardController extends Controller
     {
         $today = Carbon::today();
 
-        // 1. STATISTIK UTAMA (CARDS)
+        // 1. STATISTIK UMUM
         $todayIncome = Transaction::whereDate('created_at', $today)
             ->where('status', 'success')
-            ->sum('total_amount');
+            ->sum('total_amount'); // Total Uang Laci Fisik
 
         $todayTransactionCount = Transaction::whereDate('created_at', $today)
             ->where('status', 'success')
             ->count();
 
-        // 2. LOGIC BAGI HASIL & KONSINYASI (TITIPIAN)
-        // Kita ambil semua item yang terjual hari ini
+        // 2. LOGIC SPLIT KEUANGAN (SEKOLAH VS SUPPLIER)
         $todayItems = TransactionItem::whereHas('transaction', function ($query) use ($today) {
                 $query->whereDate('created_at', $today)->where('status', 'success');
             })->with('product')->get();
 
-        $totalToSupplier = 0;
-        $schoolProfitFromConsignment = 0;
-        $schoolOwnProductSales = 0;
+        // Variabel Zona 1: Milik Sekolah
+        $schoolOwnProductSales = 0;   // Omzet
+        $schoolOwnProductCapital = 0; // Modal (HPP)
+        
+        // Variabel Zona 2: Konsinyasi
+        $consignmentSales = 0;        // Uang siswa bayar barang titipan
+        $totalToSupplier = 0;         // Hak Bapak Andi dkk (Modal)
+        $schoolProfitFromConsignment = 0; // Komisi sekolah
 
         foreach ($todayItems as $item) {
             if ($item->product->type === 'consignment') {
-                // 🔥 RUMUS BARU: Hitung pakai selisih Harga Jual & Harga Modal
-                $supplierCut = $item->qty * $item->product->price_capital; 
-                $itemTotal = $item->qty * $item->price_at_transaction; // Total uang dari siswa
-                $schoolCut = $itemTotal - $supplierCut; // Selisihnya = Keuntungan Sekolah
+                // LOGIC BARANG TITIPAN
+                $itemTotal = $item->qty * $item->price_at_transaction; // Uang dari siswa
+                $supplierCut = $item->qty * $item->product->price_capital; // Harga Modal/Hak Supplier
+                $schoolCut = $itemTotal - $supplierCut; // Komisi Sekolah
 
+                $consignmentSales += $itemTotal;
                 $totalToSupplier += $supplierCut;
                 $schoolProfitFromConsignment += $schoolCut;
             } else {
-                // Barang Milik Sendiri: Semua masuk omzet sekolah
-                $schoolOwnProductSales += ($item->qty * $item->price_at_transaction);
+                // LOGIC BARANG SEKOLAH (BELI PUTUS)
+                $itemTotal = $item->qty * $item->price_at_transaction; // Omzet
+                $itemCapital = $item->qty * $item->product->price_capital; // Modal belanja
+
+                $schoolOwnProductSales += $itemTotal;
+                $schoolOwnProductCapital += $itemCapital;
             }
         }
 
-        // Profit Bersih Sekolah Hari Ini = (Omzet Barang Sendiri) + (Komisi Titipan)
-        $netSchoolProfit = $schoolOwnProductSales + $schoolProfitFromConsignment;
+        // Laba Bersih Barang Sendiri = Omzet - Modal Belanja
+        $schoolOwnProductNetProfit = $schoolOwnProductSales - $schoolOwnProductCapital;
+        
+        // Grand Total Laba Bersih Hari Ini = Laba Barang Sendiri + Komisi Titipan
+        $netSchoolProfit = $schoolOwnProductNetProfit + $schoolProfitFromConsignment;
 
         // 3. PRODUK TERLARIS (TOP 5)
         $topProducts = TransactionItem::select('product_id', DB::raw('SUM(qty) as total_qty'))
@@ -65,7 +77,7 @@ class DashboardController extends Controller
             ->get();
 
         // 4. STOK KRITIS & DATA UMUM
-        $lowStockProducts = Product::where('stock', '<', 10) // Kita naikkan limit ke 10 biar lebih waspada
+        $lowStockProducts = Product::where('stock', '<', 10)
             ->orderBy('stock', 'asc')
             ->limit(5)
             ->get();
@@ -73,7 +85,7 @@ class DashboardController extends Controller
         $totalStudents = Student::count();
         $totalProducts = Product::count();
 
-        // 5. DATA CHART (7 Hari Terakhir)
+        // 5. DATA CHART (Biarin aja buat nanti kalau mau dipakai)
         $chartData = Transaction::select(
                 DB::raw('DATE(created_at) as date'),
                 DB::raw('SUM(total_amount) as total')
@@ -84,15 +96,11 @@ class DashboardController extends Controller
             ->get();
 
         return view('dashboard', compact(
-            'todayIncome',
-            'todayTransactionCount',
-            'totalToSupplier',
+            'todayIncome', 'todayTransactionCount', 
+            'schoolOwnProductSales', 'schoolOwnProductCapital', 'schoolOwnProductNetProfit',
+            'consignmentSales', 'totalToSupplier', 'schoolProfitFromConsignment',
             'netSchoolProfit',
-            'topProducts',
-            'lowStockProducts',
-            'totalStudents',
-            'totalProducts',
-            'chartData'
+            'topProducts', 'lowStockProducts', 'totalStudents', 'totalProducts'
         ));
     }
 }

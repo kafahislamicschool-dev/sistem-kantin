@@ -4,70 +4,82 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
-            Dashboard Kantin
+            Dashboard Hari Ini
         </h2>
     </x-slot>
 
-    <div class="py-12 bg-gray-50">
+    <div class="py-12 bg-gray-50 min-h-screen">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                 
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-blue-500 p-6">
-                    <div class="flex items-center">
-                        <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
+                <div class="bg-white rounded-2xl shadow-sm border border-blue-100 overflow-hidden">
+                    <div class="bg-blue-50/50 px-6 py-4 border-b border-blue-100 flex items-center gap-3">
+                        <div class="p-2 bg-blue-100 text-blue-600 rounded-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.394 2.08a1 1 0 00-.788 0l-7 3a1 1 0 000 1.84L5.25 8.051a.999.999 0 01.356-.257l4-1.714a1 1 0 11.788 1.838L7.667 9.088l1.94.831a1 1 0 00.787 0l7-3a1 1 0 000-1.838l-7-3zM3.31 9.397L5 10.12v4.102a8.969 8.969 0 00-1.05-.174 1 1 0 01-.89-.89 11.115 11.115 0 01.25-3.762zM9.3 16.573A9.026 9.026 0 007 14.935v-3.957l1.818.78a3 3 0 002.364 0l5.508-2.361a11.026 11.026 0 01.25 3.762 1 1 0 01-.89.89 8.968 8.968 0 00-5.35 2.524 1 1 0 01-1.4 0zM6 18a1 1 0 001-1v-2.065a8.935 8.935 0 00-2-.712V17a1 1 0 001 1z" /></svg>
                         </div>
-                        <div>
-                            <p class="text-sm text-gray-500 font-bold uppercase tracking-wider">Omzet Kas Masuk</p>
-                            <h3 class="text-2xl font-black text-gray-800">Rp {{ number_format($todayIncome, 0, ',', '.') }}</h3>
+                        <h3 class="font-black text-gray-800 tracking-tight">Zona Sekolah</h3>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-500 font-medium">Omzet Barang Sendiri</span>
+                            <span class="font-bold text-gray-800">Rp {{ number_format($schoolOwnProductSales, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between items-center pb-4 border-b border-gray-100">
+                            <span class="text-sm text-gray-500 font-medium">Modal Belanja (HPP)</span>
+                            <span class="font-bold text-red-500">- Rp {{ number_format($schoolOwnProductCapital, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between items-center pt-2">
+                            <span class="text-sm font-bold text-blue-600 uppercase">Laba Bersih Sekolah</span>
+                            <span class="text-xl font-black text-blue-600">Rp {{ number_format($schoolOwnProductNetProfit, 0, ',', '.') }}</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-red-500 p-6">
-                    <div class="flex items-center">
-                        <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                            </svg>
+                <div class="bg-white rounded-2xl shadow-sm border border-orange-100 overflow-hidden">
+                    <div class="bg-orange-50/50 px-6 py-4 border-b border-orange-100 flex items-center gap-3">
+                        <div class="p-2 bg-orange-100 text-orange-600 rounded-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z" /><path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd" /></svg>
                         </div>
-                        <div>
-                            <p class="text-sm text-red-500 font-bold uppercase tracking-wider text-opacity-70">Wajib Setor Supplier</p>
-                            <h3 class="text-2xl font-black text-red-600">Rp {{ number_format($totalToSupplier, 0, ',', '.') }}</h3>
+                        <h3 class="font-black text-gray-800 tracking-tight">Zona Supplier (Titipan)</h3>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-500 font-medium">Total Penjualan Titipan</span>
+                            <span class="font-bold text-gray-800">Rp {{ number_format($consignmentSales, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between items-center pb-4 border-b border-gray-100">
+                            <span class="text-sm font-bold text-red-500">WAJIB SETOR (Modal)</span>
+                            <span class="font-black text-red-600">- Rp {{ number_format($totalToSupplier, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between items-center pt-2">
+                            <span class="text-sm font-bold text-orange-500 uppercase">Komisi / Fee Sekolah</span>
+                            <span class="text-xl font-black text-orange-500">Rp {{ number_format($schoolProfitFromConsignment, 0, ',', '.') }}</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-green-500 p-6">
-                    <div class="flex items-center">
-                        <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                            </svg>
+                <div class="bg-emerald-600 rounded-2xl shadow-lg border border-emerald-700 overflow-hidden transform transition hover:-translate-y-1">
+                    <div class="bg-emerald-700/50 px-6 py-4 border-b border-emerald-500/30 flex items-center justify-between">
+                        <h3 class="font-black text-white tracking-tight">GRAND TOTAL KANTIN</h3>
+                        <span class="px-2 py-1 bg-emerald-500 text-white text-xs font-bold rounded-md">{{ $todayTransactionCount }} Nota</span>
+                    </div>
+                    <div class="p-6 space-y-5">
+                        <div class="flex flex-col">
+                            <span class="text-emerald-100 text-xs font-bold uppercase tracking-wider mb-1">Total Uang Laci FIsik (Omzet)</span>
+                            <span class="text-3xl font-black text-white leading-none">Rp {{ number_format($todayIncome, 0, ',', '.') }}</span>
                         </div>
-                        <div>
-                            <p class="text-sm text-green-500 font-bold uppercase tracking-wider">Net Profit Sekolah</p>
-                            <h3 class="text-2xl font-black text-green-600">Rp {{ number_format($netSchoolProfit, 0, ',', '.') }}</h3>
+                        
+                        <div class="pt-4 border-t border-emerald-500/50 flex flex-col">
+                            <span class="text-emerald-100 text-xs font-bold uppercase tracking-wider mb-1">Total Keuntungan Bersih</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl font-black text-yellow-300">Rp {{ number_format($netSchoolProfit, 0, ',', '.') }}</span>
+                                <span class="text-[10px] text-emerald-100 leading-tight">(Laba Sekolah + Komisi)</span>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border-b-4 border-purple-500 p-6">
-                    <div class="flex items-center">
-                        <div class="p-3 rounded-full bg-purple-100 text-purple-600 mr-4">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 118 0v4M5 9h14l1 12H4L5 9z" />
-                            </svg>
-                        </div>
-                        <div>
-                            <p class="text-sm text-purple-500 font-bold uppercase tracking-wider">Total Transaksi</p>
-                            <h3 class="text-2xl font-black text-purple-600">{{ $todayTransactionCount }} Nota</h3>
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
