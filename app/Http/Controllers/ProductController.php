@@ -108,7 +108,20 @@ class ProductController extends Controller
      */
     public function destroy(Product $product)
     {
-        $product->delete();
-        return redirect()->route('products.index')->with('success', 'Produk Dihapus Permanen!');
+        try {
+            // Coba hapus produknya
+            $product->delete();
+            
+            return redirect()->route('products.index')->with('success', 'Produk berhasil dihapus permanen!');
+            
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Kalau Satpam Database ngamuk (Error 23000: Foreign Key Constraint)
+            if ($e->getCode() == "23000") {
+                return redirect()->route('products.index')->with('error', 'GAGAL MENGHAPUS! Produk ini sudah ada di Riwayat Transaksi. Cukup ubah Stok menjadi 0 jika tidak dijual lagi.');
+            }
+            
+            // Kalau ada error database lain
+            return redirect()->route('products.index')->with('error', 'Terjadi kesalahan sistem: ' . $e->getMessage());
+        }
     }
 }

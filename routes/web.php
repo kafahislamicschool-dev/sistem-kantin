@@ -70,6 +70,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/transactions/export', [TransactionController::class, 'export'])->name('transactions.export'); 
         Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])->name('transactions.show');
 
+        // 🔥 Laporan Laba Rugi & Supplier
+        Route::get('/reports/profit', [App\Http\Controllers\ReportController::class, 'profit'])->name('reports.profit');
+        Route::get('/reports/supplier/{id}/print', [App\Http\Controllers\ReportController::class, 'printSupplier'])->name('reports.print_supplier');
+
+        // 🔥 Print Laporan Keuntungan (Laba) buat Internal Sekolah
+        Route::get('/reports/supplier/{id}/profit/print', [App\Http\Controllers\ReportController::class, 'printSupplierProfit'])->name('reports.print_supplier_profit');
+
         // 🔥 TAMBAHIN BARIS INI BUAT MENU RIWAYAT TOPUP:
         Route::get('/topups', [App\Http\Controllers\TopupController::class, 'index'])->name('topups.index');
 

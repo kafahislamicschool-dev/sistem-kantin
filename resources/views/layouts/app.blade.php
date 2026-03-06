@@ -68,6 +68,11 @@
                             Laporan Penjualan
                         </a>
 
+                        <a href="{{ route('reports.profit') }}" class="group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 font-semibold {{ request()->routeIs('reports.profit') ? 'bg-white text-[#1A9BD5] shadow-lg shadow-black/10 translate-x-1' : 'text-white/80 hover:bg-white/10 hover:text-white hover:translate-x-2' }}">
+                        <svg class="w-5 h-5 transition-transform duration-300 {{ request()->routeIs('reports.profit') ? 'text-[#1A9BD5]' : 'text-white/70 group-hover:scale-110 group-hover:text-white' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                        Laba Rugi & Supplier
+                    </a>
+
                         <div class="pt-5 pb-2">
                             <p class="px-4 text-[10px] font-black tracking-widest text-white/50 uppercase">Pengaturan</p>
                         </div>

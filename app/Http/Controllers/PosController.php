@@ -48,61 +48,82 @@ class PosController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Kartu Tidak Dikenal!'], 404);
         }
 
+        // Membersihkan format Rupiah (jaga-jaga dari frontend)
+        $cleanAmount = preg_replace('/[^0-9]/', '', $request->total_amount);
+        $payAmount = (float) $cleanAmount;
+
         // 3. CEK KECUKUPAN SALDO
-        if ($student->wallet_balance < $request->total_amount) {
+        if ($student->wallet_balance < $payAmount) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Saldo Kurang! Sisa: Rp ' . number_format($student->wallet_balance, 0, ',', '.')
             ], 400);
         }
 
+        // 🔥 FIX: CEK KETERSEDIAAN STOK (ANTI BARANG GAIB)
+        foreach ($request->cart as $item) {
+            $checkProduct = Product::find($item['id']);
+            if (!$checkProduct) {
+                return response()->json(['status' => 'error', 'message' => 'Produk tidak valid!'], 404);
+            }
+            if ($checkProduct->stock < $item['qty']) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Stok "' . $checkProduct->name . '" tidak cukup! Sisa di gudang cuma ' . $checkProduct->stock . ' item.'
+                ], 400);
+            }
+        }
+
         // 4. EKSEKUSI TRANSAKSI (DB TRANSACTION)
         try {
-            $transaction = DB::transaction(function () use ($request, $student) {
+            $transaction = DB::transaction(function () use ($request, $student, $payAmount) {
                 
                 // A. Simpan Header Transaksi
                 $newTransaction = Transaction::create([
                     'invoice_code' => 'INV-' . time() . rand(100, 999),
                     'student_id'   => $student->id,
                     'cashier_id'   => Auth::id(), 
-                    'total_amount' => $request->total_amount,
+                    'total_amount' => $payAmount,
                     'status'       => 'success',
                 ]);
 
                 // B. Potong Saldo Siswa
-$oldBalance = (float) $student->wallet_balance;
+                $oldBalance = (float) $student->wallet_balance;
 
-// Hapus semua karakter selain angka (biar aman kalau frontend kirim format Rp atau titik)
-$cleanAmount = preg_replace('/[^0-9]/', '', $request->total_amount);
-$payAmount = (float) $cleanAmount;
+                if ($oldBalance < $payAmount) {
+                    throw new \Exception("Saldo tidak cukup! Saldo: $oldBalance, Tagihan: $payAmount");
+                }
 
-if ($oldBalance < $payAmount) {
-    throw new \Exception("Saldo tidak cukup! Saldo: $oldBalance, Tagihan: $payAmount");
-}
+                $student->wallet_balance = $oldBalance - $payAmount;
+                $student->save();
 
-$student->wallet_balance = $oldBalance - $payAmount;
-$student->save();
-
-// C. Catat Log (Audit Trail)
-WalletLog::create([
-    'student_id'   => $student->id,
-    'type'         => 'debit',
-    'amount'       => $payAmount,
-    'last_balance' => $oldBalance,
-    'new_balance'  => $student->wallet_balance,
-    'description'  => 'Jajan di Kantin (Ref: ' . $newTransaction->invoice_code . ')'
-]);
+                // C. Catat Log (Audit Trail)
+                WalletLog::create([
+                    'student_id'   => $student->id,
+                    'type'         => 'debit',
+                    'amount'       => $payAmount,
+                    'last_balance' => $oldBalance,
+                    'new_balance'  => $student->wallet_balance,
+                    'description'  => 'Jajan di Kantin (Ref: ' . $newTransaction->invoice_code . ')'
+                ]);
 
                 // D. Simpan Detail Barang & Potong Stok
                 foreach ($request->cart as $item) {
+                     // Cari datanya dulu biar dapet Harga Modal
+                     $product = Product::find($item['id']);
+                     $capitalPrice = $product ? $product->price_capital : 0;
+
                      TransactionItem::create([
-                         'transaction_id' => $newTransaction->id,
-                         'product_id'     => $item['id'],
-                         'qty'            => $item['qty'], 
-                         'price_at_transaction' => $item['price'],
+                         'transaction_id'         => $newTransaction->id,
+                         'product_id'             => $item['id'],
+                         'qty'                    => $item['qty'], 
+                         'price_at_transaction'   => $item['price'],
+                         // 🔥 Nyatet Harga Modal & Subtotal ke Nota!
+                         'capital_at_transaction' => $capitalPrice, 
+                         'subtotal'               => $item['qty'] * $item['price']
                      ]);
 
-                     $product = Product::find($item['id']);
+                     // Potong stoknya
                      if ($product) {
                          $product->decrement('stock', $item['qty']);
                      }
