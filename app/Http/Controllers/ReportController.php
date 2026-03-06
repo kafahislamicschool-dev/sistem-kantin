@@ -30,6 +30,15 @@ class ReportController extends Controller
         
         $supplierData = []; // Buat nyimpen data tagihan supplier
 
+        // 🔥 Wadah baru buat nyimpen rincian Barang Milik Sekolah
+        $schoolData = [
+            'total_qty' => 0,
+            'total_modal' => 0,
+            'total_omset' => 0,
+            'total_laba' => 0,
+            'products' => []
+        ];
+
         foreach ($items as $item) {
             // Hitung dari data yang tersimpan di nota (transaction_items)
             $omset = $item->qty * $item->price_at_transaction;
@@ -40,8 +49,9 @@ class ReportController extends Controller
             $totalModal += $modal;
             $labaKantin += $laba;
 
-            // 4. Hitung Setoran buat Supplier (Hanya Barang Titipan / Consignment)
             $product = $item->product;
+
+            // 4A. Hitung Setoran buat Supplier (Hanya Barang Titipan / Consignment)
             if ($product && $product->type == 'consignment' && $product->supplier_id) {
                 $supId = $product->supplier_id;
                 
@@ -72,25 +82,47 @@ class ReportController extends Controller
                 // Tambahin ke Rincian Spesifik Barang
                 $supplierData[$supId]['products'][$prodId]['qty'] += $item->qty;
                 $supplierData[$supId]['products'][$prodId]['setoran'] += $modal;
+            } 
+            // 🔥 4B. Hitung Rincian Barang Milik Sekolah (Milik Sendiri)
+            else {
+                $prodId = $product ? $product->id : 'deleted_'.$item->product_id;
+                
+                if (!isset($schoolData['products'][$prodId])) {
+                    $schoolData['products'][$prodId] = [
+                        'name' => $product ? $product->name : 'Produk Telah Dihapus',
+                        'qty' => 0,
+                        'modal' => 0,
+                        'omset' => 0,
+                        'laba' => 0
+                    ];
+                }
+
+                $schoolData['products'][$prodId]['qty'] += $item->qty;
+                $schoolData['products'][$prodId]['modal'] += $modal;
+                $schoolData['products'][$prodId]['omset'] += $omset;
+                $schoolData['products'][$prodId]['laba'] += $laba;
+
+                $schoolData['total_qty'] += $item->qty;
+                $schoolData['total_modal'] += $modal;
+                $schoolData['total_omset'] += $omset;
+                $schoolData['total_laba'] += $laba;
             }
         }
 
         // 5. Lempar datanya ke Tampilan (View)
         return view('reports.profit', compact(
-            'totalOmset', 'totalModal', 'labaKantin', 'supplierData', 'startDate', 'endDate'
+            'totalOmset', 'totalModal', 'labaKantin', 'supplierData', 'schoolData', 'startDate', 'endDate'
         ));
     }
 
-    // 🔥 FUNGSI CETAK STRUK SUPPLIER
+    // FUNGSI CETAK STRUK SUPPLIER
     public function printSupplier(Request $request, $id)
     {
         $supplier = \App\Models\Supplier::findOrFail($id);
         
-        // Ambil filter tanggal dari URL (biar struknya sesuai sama yang tampil di layar)
         $startDate = $request->start_date ? Carbon::parse($request->start_date)->startOfDay() : Carbon::now()->startOfMonth();
         $endDate = $request->end_date ? Carbon::parse($request->end_date)->endOfDay() : Carbon::now()->endOfMonth();
 
-        // Tarik data transaksi spesifik barang titipan si supplier ini doang
         $items = TransactionItem::with(['product', 'transaction'])
             ->whereHas('transaction', function($q) {
                 $q->where('status', 'success');
@@ -107,7 +139,7 @@ class ReportController extends Controller
 
         foreach ($items as $item) {
             $prodId = $item->product_id;
-            $modal = $item->qty * $item->capital_at_transaction; // Hak supplier = Harga Modal
+            $modal = $item->qty * $item->capital_at_transaction;
 
             if (!isset($products[$prodId])) {
                 $products[$prodId] = [
@@ -129,7 +161,7 @@ class ReportController extends Controller
         ));
     }
 
-    // 🔥 FUNGSI CETAK LAPORAN LABA (KEUNTUNGAN SEKOLAH) DARI SUPPLIER TERTENTU
+    // FUNGSI CETAK LAPORAN LABA (KEUNTUNGAN SEKOLAH) DARI SUPPLIER TERTENTU
     public function printSupplierProfit(Request $request, $id)
     {
         $supplier = \App\Models\Supplier::findOrFail($id);
@@ -149,9 +181,9 @@ class ReportController extends Controller
 
         $products = [];
         $totalQty = 0;
-        $totalModal = 0; // Total uang yang disetor ke supplier
-        $totalOmset = 0; // Total uang dari siswa
-        $totalLaba = 0;  // Keuntungan bersih kantin
+        $totalModal = 0; 
+        $totalOmset = 0; 
+        $totalLaba = 0;  
 
         foreach ($items as $item) {
             $prodId = $item->product_id;
@@ -190,5 +222,62 @@ class ReportController extends Controller
         return view('reports.print_supplier_profit', compact(
             'supplier', 'products', 'totalQty', 'totalModal', 'totalOmset', 'totalLaba', 'startDate', 'endDate'
         ));
+    }
+
+    // 🔥 FUNGSI BARU: CETAK LAPORAN LABA KHUSUS BARANG SEKOLAH
+    public function printSchoolProfit(Request $request)
+    {
+        $startDate = $request->start_date ? Carbon::parse($request->start_date)->startOfDay() : Carbon::now()->startOfMonth();
+        $endDate = $request->end_date ? Carbon::parse($request->end_date)->endOfDay() : Carbon::now()->endOfMonth();
+
+        // Tarik data HANYA untuk barang milik sekolah
+        $items = TransactionItem::with(['product', 'transaction'])
+            ->whereHas('transaction', function($q) {
+                $q->where('status', 'success');
+            })
+            ->whereHas('product', function($q) {
+                // Yang bukan consignment ATAU yang supplier_id nya kosong
+                $q->where('type', '!=', 'consignment')->orWhereNull('supplier_id');
+            })
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->get();
+
+        $schoolData = [
+            'total_qty' => 0,
+            'total_modal' => 0,
+            'total_omset' => 0,
+            'total_laba' => 0,
+            'products' => []
+        ];
+
+        foreach ($items as $item) {
+            $product = $item->product;
+            $prodId = $product ? $product->id : 'deleted_'.$item->product_id;
+            
+            $omset = $item->qty * $item->price_at_transaction;
+            $modal = $item->qty * $item->capital_at_transaction;
+            $laba  = $omset - $modal;
+
+            if (!isset($schoolData['products'][$prodId])) {
+                $schoolData['products'][$prodId] = [
+                    'name' => $product ? $product->name : 'Produk Telah Dihapus',
+                    'qty' => 0,
+                    'modal_per_item' => $item->capital_at_transaction,
+                    'jual_per_item' => $item->price_at_transaction,
+                    'laba_per_item' => $item->price_at_transaction - $item->capital_at_transaction,
+                    'total_laba' => 0
+                ];
+            }
+
+            $schoolData['products'][$prodId]['qty'] += $item->qty;
+            $schoolData['products'][$prodId]['total_laba'] += $laba;
+
+            $schoolData['total_qty'] += $item->qty;
+            $schoolData['total_modal'] += $modal;
+            $schoolData['total_omset'] += $omset;
+            $schoolData['total_laba'] += $laba;
+        }
+
+        return view('reports.print_school_profit', compact('schoolData', 'startDate', 'endDate'));
     }
 }

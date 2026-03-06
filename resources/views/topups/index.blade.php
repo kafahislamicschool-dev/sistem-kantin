@@ -1,88 +1,172 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-bold text-xl text-gray-800 leading-tight">
-            💸 Laporan Dana Masuk (Top-Up)
-        </h2>
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-[#1A9BD5] rounded-xl text-white shadow-md">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            </div>
+            <div>
+                <h2 class="font-black text-xl text-gray-800 tracking-tight">
+                    Laporan Dana Masuk (Top-Up)
+                </h2>
+                <p class="text-xs font-bold text-gray-500 uppercase tracking-widest mt-0.5">Rekapitulasi Pembayaran Gateway</p>
+            </div>
+        </div>
     </x-slot>
 
-    <div class="py-12 bg-gray-50 min-h-screen">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+    <style>
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.4s ease-out forwards;
+        }
+    </style>
+
+    <div class="py-8 bg-gray-50 min-h-screen">
+        <div class="w-full px-4 sm:px-6 lg:px-8 max-w-full">
             
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                <div class="bg-gradient-to-r from-emerald-500 to-teal-500 rounded-2xl shadow-lg p-6 flex items-center justify-between text-white transform transition hover:-translate-y-1">
-                    <div>
-                        <p class="text-emerald-100 text-sm font-bold uppercase tracking-wider mb-1">Total Dana Berhasil Masuk</p>
-                        <h3 class="text-3xl font-black">Rp {{ number_format($totalDanaMasuk, 0, ',', '.') }}</h3>
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 mb-6 opacity-0 animate-fade-in-up" style="animation-delay: 0.1s;">
+                <form method="GET" action="{{ route('topups.index') }}" class="flex flex-col xl:flex-row items-end gap-5">
+                    
+                    <div class="flex-1 w-full xl:w-1/4">
+                        <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Pencarian Spesifik</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                            </div>
+                            <input type="text" name="search" value="{{ $search }}" placeholder="Cari Siswa / Order ID..." class="block w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                        </div>
                     </div>
-                    <div class="p-3 bg-white/20 rounded-xl">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+
+                    <div class="flex-1 w-full xl:w-1/4">
+                        <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Dari Tanggal</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            </div>
+                            <input type="date" name="start_date" value="{{ $startDate->format('Y-m-d') }}" class="block w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                        </div>
+                    </div>
+
+                    <div class="flex-1 w-full xl:w-1/4">
+                        <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Sampai Tanggal</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            </div>
+                            <input type="date" name="end_date" value="{{ $endDate->format('Y-m-d') }}" class="block w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3 w-full xl:w-auto">
+                        <button type="submit" class="w-full sm:w-auto bg-[#1A9BD5] text-white px-6 py-3 rounded-2xl font-black text-sm hover:bg-blue-600 transition-all duration-300 shadow-md hover:shadow-lg flex items-center justify-center gap-2">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
+                            CARI
+                        </button>
+                        
+                        <a href="{{ route('topups.export', ['start_date' => request('start_date'), 'end_date' => request('end_date'), 'search' => request('search')]) }}" class="w-full sm:w-auto bg-emerald-50 text-emerald-600 border border-emerald-200 px-6 py-3 rounded-2xl font-black text-sm hover:bg-emerald-500 hover:text-white transition-all duration-300 shadow-sm flex items-center justify-center gap-2">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                            EXCEL
+                        </a>
+                    </div>
+                </form>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="bg-gradient-to-br from-[#1A9BD5] to-blue-800 rounded-3xl shadow-xl p-8 flex items-center justify-between text-white relative overflow-hidden group opacity-0 animate-fade-in-up" style="animation-delay: 0.2s;">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full blur-2xl transform translate-x-10 -translate-y-10 group-hover:scale-110 transition-transform duration-700"></div>
+                    <div class="relative z-10">
+                        <p class="text-blue-100 text-[11px] font-black uppercase tracking-widest mb-1">Total Dana Berhasil Masuk</p>
+                        <h3 class="text-4xl font-black tracking-tighter">Rp {{ number_format($totalDanaMasuk, 0, ',', '.') }}</h3>
+                        <p class="text-xs text-blue-200 font-medium mt-1">Pada rentang filter terpilih</p>
+                    </div>
+                    <div class="p-4 bg-white/20 rounded-2xl backdrop-blur-sm relative z-10 transform group-hover:scale-110 transition-transform duration-300">
+                        <svg class="h-10 w-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     </div>
                 </div>
 
-                <div class="bg-white border border-orange-100 rounded-2xl shadow-sm p-6 flex items-center justify-between transform transition hover:-translate-y-1">
+                <div class="bg-white border border-orange-100 rounded-3xl shadow-sm p-8 flex items-center justify-between opacity-0 animate-fade-in-up hover:shadow-lg transition-all duration-300 group" style="animation-delay: 0.3s;">
                     <div>
-                        <p class="text-orange-400 text-sm font-bold uppercase tracking-wider mb-1">Menunggu Pembayaran Ortu</p>
-                        <h3 class="text-3xl font-black text-gray-800">{{ $totalPending }} Transaksi</h3>
+                        <p class="text-orange-400 text-[11px] font-black uppercase tracking-widest mb-1">Menunggu Pembayaran Ortu</p>
+                        <h3 class="text-4xl font-black text-gray-800 tracking-tighter">{{ $totalPending }} Transaksi</h3>
+                        <p class="text-xs text-gray-400 font-medium mt-1">Status Unpaid / Expired</p>
                     </div>
-                    <div class="p-3 bg-orange-50 rounded-xl text-orange-500">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <div class="p-4 bg-orange-50 rounded-2xl text-orange-500 transform group-hover:rotate-12 transition-transform duration-300">
+                        <svg class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     </div>
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border border-gray-100">
-                <div class="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                    <h3 class="text-lg font-extrabold text-gray-900 tracking-tight">Riwayat Transaksi Top-Up</h3>
+            <div class="bg-white shadow-sm sm:rounded-3xl border border-gray-100 opacity-0 animate-fade-in-up overflow-hidden" style="animation-delay: 0.4s;">
+                <div class="px-8 py-6 border-b border-gray-100 bg-[#1A9BD5]/5 flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 bg-[#1A9BD5] rounded-xl text-white">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        </div>
+                        <h3 class="text-lg font-black text-gray-900 tracking-tight">Riwayat Mutasi Gateway</h3>
+                    </div>
                 </div>
                 
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200">
-                        <thead class="bg-gray-50">
+                    <table class="min-w-full divide-y divide-gray-100">
+                        <thead class="bg-white">
                             <tr>
-                                <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Order ID / Tanggal</th>
-                                <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Nama Siswa</th>
-                                <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Nominal</th>
-                                <th class="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Order ID & Waktu</th>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Siswa Penerima</th>
+                                <th class="px-8 py-5 text-right text-xs font-black text-gray-400 uppercase tracking-widest">Nominal Masuk</th>
+                                <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Status Tagihan</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-100">
+                        <tbody class="bg-white divide-y divide-gray-50">
                             @forelse ($topups as $topup)
-                                <tr class="hover:bg-blue-50/50 transition duration-150">
-                                    <td class="px-6 py-4 whitespace-nowrap">
-                                        <div class="text-sm font-bold text-gray-900">{{ $topup->order_id ?? '-' }}</div>
-                                        <div class="text-xs text-gray-500">{{ $topup->created_at->format('d M Y, H:i') }}</div>
-                                    </td>
-                                    <td class="px-6 py-4 whitespace-nowrap">
-                                        <div class="flex items-center gap-3">
-                                            <div class="h-8 w-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs">
-                                                {{ substr($topup->student->name ?? '?', 0, 1) }}
-                                            </div>
-                                            <div class="text-sm font-bold text-gray-800">{{ $topup->student->name ?? 'Siswa Dihapus' }}</div>
+                                <tr class="hover:bg-blue-50/50 transition duration-200 group">
+                                    <td class="px-8 py-5 whitespace-nowrap">
+                                        <div class="text-sm font-bold text-[#1A9BD5] mb-0.5">{{ $topup->order_id ?? '-' }}</div>
+                                        <div class="text-[11px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1">
+                                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                            {{ $topup->created_at->format('d M Y, H:i') }}
                                         </div>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-right">
-                                        <div class="text-sm font-black text-gray-900">Rp {{ number_format($topup->amount, 0, ',', '.') }}</div>
+                                    <td class="px-8 py-5 whitespace-nowrap">
+                                        <div class="flex items-center gap-4">
+                                            <div class="flex-shrink-0 h-10 w-10 bg-gradient-to-br from-blue-100 to-blue-50 border border-blue-100 rounded-xl flex items-center justify-center text-[#1A9BD5] font-black text-lg">
+                                                {{ substr($topup->student->name ?? '?', 0, 1) }}
+                                            </div>
+                                            <div>
+                                                <div class="text-sm font-bold text-gray-900">{{ $topup->student->name ?? 'Data Dihapus' }}</div>
+                                            </div>
+                                        </div>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-center">
+                                    <td class="px-8 py-5 whitespace-nowrap text-right">
+                                        <div class="text-sm font-black text-gray-900 tracking-wide">Rp {{ number_format($topup->amount, 0, ',', '.') }}</div>
+                                    </td>
+                                    <td class="px-8 py-5 whitespace-nowrap text-center">
                                         @if($topup->status == 'success')
-                                            <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                                ✅ Berhasil
+                                            <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-sm">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                                                Berhasil
                                             </span>
                                         @elseif($topup->status == 'pending')
-                                            <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full bg-orange-100 text-orange-800 border border-orange-200">
-                                                ⏳ Menunggu Bayar
+                                            <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-orange-50 text-orange-600 border border-orange-100 shadow-sm">
+                                                <svg class="w-3.5 h-3.5 animate-spin-slow" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                Pending
                                             </span>
                                         @else
-                                            <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full bg-red-100 text-red-800 border border-red-200">
-                                                ❌ Gagal
+                                            <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-rose-50 text-rose-600 border border-rose-100 shadow-sm">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                Gagal
                                             </span>
                                         @endif
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="px-6 py-10 text-center text-gray-400 italic font-medium">
-                                        Belum ada riwayat Top-Up sama sekali.
+                                    <td colspan="4" class="px-8 py-20 text-center">
+                                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-50 mb-4">
+                                            <svg class="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" /></svg>
+                                        </div>
+                                        <p class="text-gray-400 font-bold">Belum ada riwayat Top-Up yang sesuai kriteria.</p>
                                     </td>
                                 </tr>
                             @endforelse
@@ -91,7 +175,7 @@
                 </div>
                 
                 @if($topups->hasPages())
-                    <div class="px-6 py-4 border-t border-gray-100 bg-gray-50">
+                    <div class="px-8 py-5 border-t border-gray-100 bg-gray-50/50 flex justify-center sm:justify-end">
                         {{ $topups->links() }}
                     </div>
                 @endif

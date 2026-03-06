@@ -1,5 +1,9 @@
 <?php
 
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Auth;
+
+// --- IMPORT SEMUA CONTROLLER BIAR RAPI ---
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
@@ -7,9 +11,14 @@ use App\Http\Controllers\StudentController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\IntegrationController;
+use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\SchoolClassController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\TopupController;
+
+// --- IMPORT MIDDLEWARE ---
 use App\Http\Middleware\IsAdmin;
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Auth;
 
 /*
 |--------------------------------------------------------------------------
@@ -17,33 +26,35 @@ use Illuminate\Support\Facades\Auth;
 |--------------------------------------------------------------------------
 */
 
-// 1. Halaman Utama
+// 1. Halaman Utama (Landing Page)
 Route::get('/', function () {
     return view('welcome');
 });
 
-// 2. Logic Dashboard & Redirect Role
+// 2. Logic Dashboard & Redirect Role Penjaga Portal
 Route::get('/dashboard', function () {
     /** @var \App\Models\User $user */
     $user = Auth::user();
 
-    // Jika KASIR login -> Langsung ke POS
+    // Jika KASIR login -> Langsung lempar ke POS
     if ($user->role === 'cashier') {
         return redirect()->route('pos.index');
     }
 
-    // Jika ADMIN login -> Tampilkan Dashboard Statistik
+    // Jika ADMIN login -> Tampilkan Dashboard Statistik Utama
     return app(DashboardController::class)->index();
 
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 
-// --- GROUP AUTH (Semua user harus login) ---
+// ========================================================================
+// GROUP AUTH (Semua rute di bawah ini wajib Login)
+// ========================================================================
 Route::middleware('auth')->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | KHUSUS ADMIN (Middleware IsAdmin)
+    | AREA KHUSUS ADMIN (Dilindungi Middleware IsAdmin)
     |--------------------------------------------------------------------------
     */
     Route::middleware(IsAdmin::class)->group(function () {
@@ -51,65 +62,61 @@ Route::middleware('auth')->group(function () {
         // A. Manajemen Produk (Inventory)
         Route::resource('products', ProductController::class);
 
-        // 🔥 MENU SUPPLIER (INI YANG BARU BRO)
-        // Rute settle HARUS di atas resource biar gak error
-        Route::post('suppliers/{supplier}/settle', [App\Http\Controllers\SupplierController::class, 'settle'])->name('suppliers.settle');
-        Route::resource('suppliers', App\Http\Controllers\SupplierController::class);
+        // B. Manajemen Supplier & Setoran
+        Route::post('suppliers/{supplier}/settle', [SupplierController::class, 'settle'])->name('suppliers.settle');
+        Route::resource('suppliers', SupplierController::class);
 
-        // 🔥 TAMBAHIN BARIS INI BUAT MENU MANAJEMEN USER:
-        Route::resource('users', App\Http\Controllers\UserController::class);
+        // C. Manajemen User / Akun (Buat nambah Admin & Kasir Baru)
+        Route::resource('users', UserController::class);
 
-        // B. Manajemen Siswa & NFC
-        // Catatan: Route custom ditaruh di atas resource agar tidak bentrok dengan {student}
+        // D. Manajemen Siswa & Master Kelas
+        Route::get('students-template/download', [StudentController::class, 'downloadTemplate'])->name('students.template');
         Route::post('students/import', [StudentController::class, 'import'])->name('students.import');
         Route::post('students/{student}/topup', [StudentController::class, 'topUp'])->name('students.topup');
         Route::resource('students', StudentController::class);
+        
+        Route::resource('classes', SchoolClassController::class)->except(['create', 'show', 'edit']);
 
-        // Route Import & Download Template Siswa
-        Route::get('/students-template/download', [App\Http\Controllers\StudentController::class, 'downloadTemplate'])->name('students.template');
-        Route::post('/students/import', [App\Http\Controllers\StudentController::class, 'import'])->name('students.import');
+        // E. Laporan Transaksi Jajan (Nota)
+        Route::get('transactions', [TransactionController::class, 'index'])->name('transactions.index');
+        Route::get('transactions/export', [TransactionController::class, 'export'])->name('transactions.export'); 
+        Route::get('transactions/{transaction}', [TransactionController::class, 'show'])->name('transactions.show');
 
-        // Route Master Data Kelas
-        Route::resource('classes', App\Http\Controllers\SchoolClassController::class)->except(['create', 'show', 'edit']);
+        // F. Laporan Laba Rugi, Barang Sekolah & Tagihan Supplier
+        Route::prefix('reports')->name('reports.')->group(function () {
+            Route::get('profit', [ReportController::class, 'profit'])->name('profit');
+            Route::get('school/profit/print', [ReportController::class, 'printSchoolProfit'])->name('print_school_profit');
+            Route::get('supplier/{id}/print', [ReportController::class, 'printSupplier'])->name('print_supplier');
+            Route::get('supplier/{id}/profit/print', [ReportController::class, 'printSupplierProfit'])->name('print_supplier_profit');
+        });
 
-        // C. Laporan Transaksi
-        Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
-        Route::get('/transactions/export', [TransactionController::class, 'export'])->name('transactions.export'); 
-        Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])->name('transactions.show');
+        // G. Laporan Dana Masuk (Top-Up) & Export
+        Route::get('topups', [TopupController::class, 'index'])->name('topups.index');
+        Route::get('topups/export', [TopupController::class, 'exportCsv'])->name('topups.export');
 
-        // 🔥 Laporan Laba Rugi & Supplier
-        Route::get('/reports/profit', [App\Http\Controllers\ReportController::class, 'profit'])->name('reports.profit');
-        Route::get('/reports/supplier/{id}/print', [App\Http\Controllers\ReportController::class, 'printSupplier'])->name('reports.print_supplier');
-
-        // 🔥 Print Laporan Keuntungan (Laba) buat Internal Sekolah
-        Route::get('/reports/supplier/{id}/profit/print', [App\Http\Controllers\ReportController::class, 'printSupplierProfit'])->name('reports.print_supplier_profit');
-
-        // 🔥 TAMBAHIN BARIS INI BUAT MENU RIWAYAT TOPUP:
-        Route::get('/topups', [App\Http\Controllers\TopupController::class, 'index'])->name('topups.index');
-
-        // D. Integrasi & Sinkronisasi DB Luar
-        Route::prefix('integration')->name('integrations.')->group(function () {
+        // H. Integrasi & Sinkronisasi DB Luar (PPDB)
+        Route::prefix('integrations')->name('integrations.')->group(function () {
             Route::get('/', [IntegrationController::class, 'index'])->name('index');
             Route::post('/update', [IntegrationController::class, 'update'])->name('update');
-            Route::post('/sync', [IntegrationController::class, 'sync'])->name('sync');
+            Route::get('/sync', [IntegrationController::class, 'sync'])->name('sync'); // 🔥 Berubah jadi GET agar tombol HTML bisa berfungsi
         });
     });
 
 
     /*
     |--------------------------------------------------------------------------
-    | UMUM (Admin & Kasir Bisa Akses)
+    | AREA UMUM (Admin & Kasir Boleh Masuk)
     |--------------------------------------------------------------------------
     */
 
-    // E. System Kantin (POS)
+    // I. System Kantin (Mesin Kasir POS)
     Route::prefix('pos')->name('pos.')->group(function () {
         Route::get('/', [PosController::class, 'index'])->name('index');
         Route::post('/pay', [PosController::class, 'store'])->name('pay');
         Route::get('/print/{transaction}', [PosController::class, 'printReceipt'])->name('print');
     });
 
-    // F. Profile Settings (Breeze)
+    // J. Profile Settings (Bawaan Laravel Breeze)
     Route::prefix('profile')->name('profile.')->group(function () {
         Route::get('/', [ProfileController::class, 'edit'])->name('edit');
         Route::patch('/', [ProfileController::class, 'update'])->name('update');

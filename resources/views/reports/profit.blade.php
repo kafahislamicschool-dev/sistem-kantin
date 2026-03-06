@@ -1,11 +1,13 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex items-center gap-2">
-            <svg class="w-6 h-6 text-[#1A9BD5]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-            <h2 class="font-bold text-xl text-gray-800 leading-tight">
-                Laporan Laba Rugi & Supplier
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-[#1A9BD5] rounded-xl text-white shadow-md">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+            </div>
+            <h2 class="font-black text-xl text-gray-800 tracking-tight">
+                Laporan Laba Rugi Kantin
             </h2>
         </div>
     </x-slot>
@@ -16,103 +18,194 @@
             to { opacity: 1; transform: translateY(0); }
         }
         .animate-fade-in-up {
-            animation: fadeInUp 0.5s ease-out forwards;
+            animation: fadeInUp 0.4s ease-out forwards;
         }
+        /* Transisi Slide */
+        .slide-enter { opacity: 0; transform: translateX(20px); transition: all 0.4s ease; }
+        .slide-enter-active { opacity: 1; transform: translateX(0); }
     </style>
 
     <div class="py-8 bg-gray-50 min-h-screen">
-        <div class="w-full px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8 max-w-full">
 
-            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 mb-6 opacity-0 animate-fade-in-up" style="animation-delay: 0.1s;">
-                <form method="GET" action="{{ route('reports.profit') }}" class="flex flex-wrap items-end gap-4">
-                    <div class="flex-1 min-w-[200px]">
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Dari Tanggal</label>
-                        <input type="date" name="start_date" value="{{ $startDate->format('Y-m-d') }}" class="block w-full rounded-xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm transition-shadow">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 mb-6 opacity-0 animate-fade-in-up" style="animation-delay: 0.1s;">
+                <form method="GET" action="{{ route('reports.profit') }}" class="flex flex-col md:flex-row items-end gap-5">
+                    <div class="flex-1 w-full">
+                        <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Dari Tanggal</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            </div>
+                            <input type="date" name="start_date" value="{{ $startDate->format('Y-m-d') }}" class="block w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                        </div>
                     </div>
-                    <div class="flex-1 min-w-[200px]">
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Sampai Tanggal</label>
-                        <input type="date" name="end_date" value="{{ $endDate->format('Y-m-d') }}" class="block w-full rounded-xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm transition-shadow">
+                    <div class="flex-1 w-full">
+                        <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Sampai Tanggal</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            </div>
+                            <input type="date" name="end_date" value="{{ $endDate->format('Y-m-d') }}" class="block w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                        </div>
                     </div>
-                    <button type="submit" class="bg-[#1A9BD5] text-white px-8 py-2.5 rounded-xl font-bold hover:bg-blue-600 transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 flex items-center gap-2">
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                        </svg>
-                        Filter Data
+                    <button type="submit" class="w-full md:w-auto bg-[#1A9BD5] text-white px-8 py-3.5 rounded-2xl font-black text-sm hover:bg-blue-600 transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
+                        FILTER DATA
                     </button>
                 </form>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-                <div class="bg-gradient-to-br from-[#1A9BD5] to-blue-800 rounded-3xl shadow-lg p-7 text-white opacity-0 animate-fade-in-up relative overflow-hidden group" style="animation-delay: 0.2s;">
-                    <div class="absolute top-0 right-0 -mr-8 -mt-8 w-32 h-32 rounded-full bg-white opacity-10 transition-transform duration-500 group-hover:scale-150"></div>
+                <div class="bg-gradient-to-br from-[#1A9BD5] to-blue-800 rounded-3xl shadow-xl p-8 text-white opacity-0 animate-fade-in-up relative overflow-hidden group" style="animation-delay: 0.2s;">
+                    <div class="absolute top-0 right-0 w-40 h-40 bg-white opacity-10 rounded-full blur-2xl transform translate-x-10 -translate-y-10 group-hover:scale-110 transition-transform duration-700"></div>
                     <div class="relative z-10">
                         <div class="flex justify-between items-start mb-4">
-                            <p class="text-blue-100 text-sm font-bold uppercase tracking-widest">Total Pemasukan</p>
-                            <svg class="w-6 h-6 text-blue-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            <p class="text-blue-100 text-[11px] font-black uppercase tracking-widest">Total Pemasukan Kotor</p>
+                            <div class="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
+                                <svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            </div>
                         </div>
-                        <h3 class="text-4xl font-black tracking-tight">Rp {{ number_format($totalOmset, 0, ',', '.') }}</h3>
+                        <h3 class="text-4xl font-black tracking-tighter">Rp {{ number_format($totalOmset, 0, ',', '.') }}</h3>
                     </div>
                 </div>
 
-                <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-7 opacity-0 animate-fade-in-up transition-all duration-300 hover:shadow-md hover:border-blue-200" style="animation-delay: 0.3s;">
+                <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-8 opacity-0 animate-fade-in-up transition-all duration-300 hover:shadow-lg hover:border-gray-200 group" style="animation-delay: 0.3s;">
                     <div class="flex justify-between items-start mb-4">
-                        <p class="text-gray-500 text-sm font-bold uppercase tracking-widest">Total Modal (HPP)</p>
-                        <svg class="w-6 h-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                        <p class="text-gray-400 text-[11px] font-black uppercase tracking-widest">Total Modal Belanja (HPP)</p>
+                        <div class="p-2 bg-gray-50 rounded-lg group-hover:bg-gray-100 transition-colors">
+                            <svg class="w-6 h-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                        </div>
                     </div>
-                    <h3 class="text-4xl font-black text-gray-800 tracking-tight">Rp {{ number_format($totalModal, 0, ',', '.') }}</h3>
+                    <h3 class="text-4xl font-black text-gray-800 tracking-tighter">Rp {{ number_format($totalModal, 0, ',', '.') }}</h3>
                 </div>
 
-                <div class="bg-blue-50 rounded-3xl shadow-sm border border-blue-100 p-7 opacity-0 animate-fade-in-up transition-all duration-300 hover:shadow-md" style="animation-delay: 0.4s;">
+                <div class="bg-blue-50/50 rounded-3xl shadow-sm border border-blue-100 p-8 opacity-0 animate-fade-in-up transition-all duration-300 hover:shadow-lg hover:bg-blue-50 group" style="animation-delay: 0.4s;">
                     <div class="flex justify-between items-start mb-4">
-                        <p class="text-[#1A9BD5] text-sm font-bold uppercase tracking-widest">Laba Bersih Kantin</p>
-                        <svg class="w-6 h-6 text-[#1A9BD5]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                        <p class="text-[#1A9BD5] text-[11px] font-black uppercase tracking-widest">Laba Bersih Keseluruhan</p>
+                        <div class="p-2 bg-blue-100 rounded-lg group-hover:bg-[#1A9BD5] group-hover:text-white text-[#1A9BD5] transition-colors">
+                            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                        </div>
                     </div>
-                    <h3 class="text-4xl font-black text-[#1A9BD5] tracking-tight">Rp {{ number_format($labaKantin, 0, ',', '.') }}</h3>
+                    <h3 class="text-4xl font-black text-[#1A9BD5] tracking-tighter">Rp {{ number_format($labaKantin, 0, ',', '.') }}</h3>
                 </div>
             </div>
 
-            <div class="bg-white shadow-sm sm:rounded-3xl border border-gray-100 opacity-0 animate-fade-in-up overflow-hidden" style="animation-delay: 0.5s;">
-                <div class="px-8 py-6 border-b border-gray-100 bg-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                    <div class="flex items-center gap-3">
-                        <div class="p-2 bg-blue-50 rounded-lg text-[#1A9BD5]">
+            <div class="flex justify-center mb-6 opacity-0 animate-fade-in-up" style="animation-delay: 0.5s;">
+                <div class="bg-white p-2 rounded-2xl shadow-sm border border-gray-100 flex gap-2">
+                    <button id="btn-sekolah" onclick="switchTab('sekolah')" class="px-8 py-3 rounded-xl font-bold text-sm transition-all duration-300 bg-indigo-600 text-white shadow-md flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                        Laba Sekolah
+                    </button>
+                    <button id="btn-supplier" onclick="switchTab('supplier')" class="px-8 py-3 rounded-xl font-bold text-sm transition-all duration-300 bg-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50 flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                        Tagihan Supplier
+                    </button>
+                </div>
+            </div>
+
+            <div id="tab-sekolah" class="bg-white shadow-sm sm:rounded-3xl border border-gray-100 overflow-hidden slide-enter-active">
+                <div class="px-8 py-6 border-b border-gray-100 bg-indigo-50/30 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="p-3 bg-indigo-600 rounded-xl text-white shadow-sm">
+                            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" /></svg>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-black text-gray-900 tracking-tight">Rincian Laba Barang Sekolah</h3>
+                            <p class="text-xs text-gray-500 font-bold mt-1 uppercase tracking-widest">Keuntungan 100% Hak Milik Kantin</p>
+                        </div>
+                    </div>
+                    <a href="{{ route('reports.print_school_profit', ['start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" target="_blank" class="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 border border-transparent rounded-xl text-sm font-black text-white hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+                        Cetak Laporan Internal
+                    </a>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-100">
+                        <thead class="bg-white">
+                            <tr>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Nama Produk</th>
+                                <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Barang Terjual</th>
+                                <th class="px-8 py-5 text-right text-xs font-black text-gray-400 uppercase tracking-widest">Total Laba Bersih</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-50">
+                            @forelse ($schoolData['products'] as $prod)
+                                <tr class="hover:bg-indigo-50/50 transition-colors group">
+                                    <td class="px-8 py-5 whitespace-nowrap">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-2 h-2 rounded-full bg-indigo-500 group-hover:scale-150 transition-transform"></div>
+                                            <span class="text-sm font-bold text-gray-800">{{ $prod['name'] }}</span>
+                                        </div>
+                                    </td>
+                                    <td class="px-8 py-5 whitespace-nowrap text-center">
+                                        <span class="px-4 py-1.5 bg-indigo-50 text-indigo-700 font-bold text-xs rounded-lg border border-indigo-100">{{ $prod['qty'] }} Unit</span>
+                                    </td>
+                                    <td class="px-8 py-5 whitespace-nowrap text-right">
+                                        <span class="text-sm font-black text-[#1A9BD5]">Rp {{ number_format($prod['laba'], 0, ',', '.') }}</span>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="3" class="px-8 py-20 text-center">
+                                        <svg class="w-16 h-16 text-gray-200 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                                        <p class="text-gray-400 font-bold">Belum ada data barang sekolah yang terjual.</p>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                        <tfoot class="bg-indigo-50/80 border-t-2 border-indigo-100">
+                            <tr>
+                                <td class="px-8 py-6 text-xs font-black text-indigo-900 text-right uppercase tracking-widest">Total Keseluruhan :</td>
+                                <td class="px-8 py-6 text-center text-sm font-black text-indigo-700">{{ $schoolData['total_qty'] }} Unit</td>
+                                <td class="px-8 py-6 text-right text-lg font-black text-indigo-700">Rp {{ number_format($schoolData['total_laba'], 0, ',', '.') }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <div id="tab-supplier" class="hidden bg-white shadow-sm sm:rounded-3xl border border-gray-100 overflow-hidden slide-enter">
+                <div class="px-8 py-6 border-b border-gray-100 bg-[#1A9BD5]/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="p-3 bg-[#1A9BD5] rounded-xl text-white shadow-sm">
                             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
                         </div>
                         <div>
-                            <h3 class="text-xl font-extrabold text-gray-900 tracking-tight">Tagihan Setoran Supplier</h3>
-                            <p class="text-xs text-gray-500 mt-1 font-medium">Hanya menghitung rincian barang tipe "Consignment" yang laku terjual</p>
+                            <h3 class="text-xl font-black text-gray-900 tracking-tight">Tagihan Setoran Supplier</h3>
+                            <p class="text-xs text-gray-500 font-bold mt-1 uppercase tracking-widest">Hak Pembayaran Untuk Mitra Kantin</p>
                         </div>
                     </div>
                 </div>
                 
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200">
-                        <thead class="bg-gray-50/50">
+                    <table class="min-w-full divide-y divide-gray-100">
+                        <thead class="bg-white">
                             <tr>
-                                <th class="px-8 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Rincian Barang</th>
-                                <th class="px-8 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Total Terjual</th>
-                                <th class="px-8 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Uang Setoran</th>
-                                <th class="px-8 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Aksi Cetak</th>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Rincian Mitra & Barang</th>
+                                <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Total Terjual</th>
+                                <th class="px-8 py-5 text-right text-xs font-black text-gray-400 uppercase tracking-widest">Uang Setoran</th>
+                                <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Aksi Cetak</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-100">
+                        <tbody class="bg-white divide-y divide-gray-50">
                             @forelse ($supplierData as $supId => $sup)
-                                <tr class="bg-blue-50/30 group border-b border-gray-100">
+                                <tr class="bg-[#1A9BD5]/5 border-y border-gray-100">
                                     <td class="px-8 py-5 whitespace-nowrap" colspan="3">
                                         <div class="flex items-center gap-3">
-                                            <div class="p-1.5 bg-[#1A9BD5] rounded-md text-white">
+                                            <div class="p-2 bg-[#1A9BD5] rounded-lg text-white">
                                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                                             </div>
-                                            <span class="text-sm font-black text-gray-900 uppercase tracking-widest">{{ $sup['name'] }}</span>
+                                            <span class="text-sm font-black text-gray-900 tracking-wide">{{ $sup['name'] }}</span>
                                         </div>
                                     </td>
                                     <td class="px-8 py-5 whitespace-nowrap text-right">
-                                        <div class="flex items-center justify-end gap-2">
-                                            <a href="{{ route('reports.print_supplier_profit', ['id' => $supId, 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" target="_blank" class="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] font-bold text-emerald-600 hover:bg-emerald-500 hover:text-white transition-all shadow-sm" title="Cetak Keuntungan Sekolah">
+                                        <div class="flex justify-end gap-2">
+                                            <a href="{{ route('reports.print_supplier_profit', ['id' => $supId, 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-black text-emerald-600 hover:bg-emerald-500 hover:text-white transition-all shadow-sm">
                                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
                                                 Laba Sekolah
                                             </a>
-
-                                            <a href="{{ route('reports.print_supplier', ['id' => $supId, 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" target="_blank" class="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[11px] font-bold text-[#1A9BD5] hover:bg-[#1A9BD5] hover:text-white hover:border-[#1A9BD5] transition-all shadow-sm" title="Cetak Struk untuk Supplier">
+                                            <a href="{{ route('reports.print_supplier', ['id' => $supId, 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-xs font-black text-[#1A9BD5] hover:bg-[#1A9BD5] hover:text-white hover:border-[#1A9BD5] transition-all shadow-sm">
                                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
                                                 Struk Supplier
                                             </a>
@@ -121,34 +214,34 @@
                                 </tr>
                                 
                                 @foreach($sup['products'] as $prod)
-                                <tr class="hover:bg-gray-50 transition-colors">
-                                    <td class="px-8 py-3 whitespace-nowrap text-sm font-semibold text-gray-600 pl-16">
-                                        <div class="flex items-center gap-2">
+                                <tr class="hover:bg-gray-50/80 transition-colors">
+                                    <td class="px-8 py-4 whitespace-nowrap text-sm font-bold text-gray-600 pl-16">
+                                        <div class="flex items-center gap-3">
                                             <svg class="w-4 h-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
                                             {{ $prod['name'] }}
                                         </div>
                                     </td>
-                                    <td class="px-8 py-3 whitespace-nowrap text-sm text-center font-bold text-gray-700">
-                                        <span class="px-3 py-1 bg-gray-100 rounded-lg">{{ $prod['qty'] }} item</span>
+                                    <td class="px-8 py-4 whitespace-nowrap text-center">
+                                        <span class="px-3 py-1 bg-gray-100 text-gray-600 font-bold text-xs rounded-lg">{{ $prod['qty'] }} Unit</span>
                                     </td>
-                                    <td class="px-8 py-3 whitespace-nowrap text-sm text-right font-bold text-gray-800">
+                                    <td class="px-8 py-4 whitespace-nowrap text-right text-sm font-black text-gray-800">
                                         Rp {{ number_format($prod['setoran'], 0, ',', '.') }}
                                     </td>
-                                    <td class="px-8 py-3"></td>
+                                    <td class="px-8 py-4"></td>
                                 </tr>
                                 @endforeach
 
-                                <tr class="border-t border-gray-100 bg-gray-50/50">
-                                    <td class="px-8 py-4 whitespace-nowrap text-xs font-bold text-gray-400 text-right uppercase tracking-wider">Total Setoran :</td>
-                                    <td class="px-8 py-4 whitespace-nowrap text-sm text-center font-black text-[#1A9BD5]">{{ $sup['total_qty'] }} item</td>
-                                    <td class="px-8 py-4 whitespace-nowrap text-sm text-right font-black text-gray-900 text-lg">Rp {{ number_format($sup['total_setoran'], 0, ',', '.') }}</td>
-                                    <td class="px-8 py-4"></td>
+                                <tr class="bg-gray-50/50">
+                                    <td class="px-8 py-5 text-xs font-black text-gray-400 text-right uppercase tracking-widest">Total Tagihan :</td>
+                                    <td class="px-8 py-5 text-center text-sm font-black text-[#1A9BD5]">{{ $sup['total_qty'] }} Unit</td>
+                                    <td class="px-8 py-5 text-right text-lg font-black text-gray-900">Rp {{ number_format($sup['total_setoran'], 0, ',', '.') }}</td>
+                                    <td class="px-8 py-5"></td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="px-8 py-16 text-center">
-                                        <svg class="w-12 h-12 text-gray-300 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" /></svg>
-                                        <p class="text-gray-500 font-medium">Belum ada data barang titipan yang masuk di rentang tanggal ini.</p>
+                                    <td colspan="4" class="px-8 py-20 text-center">
+                                        <svg class="w-16 h-16 text-gray-200 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" /></svg>
+                                        <p class="text-gray-400 font-bold">Belum ada tagihan supplier di rentang tanggal ini.</p>
                                     </td>
                                 </tr>
                             @endforelse
@@ -159,4 +252,45 @@
 
         </div>
     </div>
+
+    <script>
+        function switchTab(tabName) {
+            const btnSekolah = document.getElementById('btn-sekolah');
+            const btnSupplier = document.getElementById('btn-supplier');
+            const tabSekolah = document.getElementById('tab-sekolah');
+            const tabSupplier = document.getElementById('tab-supplier');
+
+            // Hapus animasi masuk sebelumnya biar bisa di-trigger ulang
+            tabSekolah.classList.remove('slide-enter-active');
+            tabSupplier.classList.remove('slide-enter-active');
+
+            if (tabName === 'sekolah') {
+                // Aktifkan Tombol Sekolah (Warna Indigo)
+                btnSekolah.className = 'px-8 py-3 rounded-xl font-bold text-sm transition-all duration-300 bg-indigo-600 text-white shadow-md flex items-center gap-2';
+                // Matikan Tombol Supplier (Transparan)
+                btnSupplier.className = 'px-8 py-3 rounded-xl font-bold text-sm transition-all duration-300 bg-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50 flex items-center gap-2';
+                
+                // Sembunyikan Supplier, Tampilkan Sekolah dengan transisi
+                tabSupplier.classList.add('hidden');
+                tabSekolah.classList.remove('hidden');
+                
+                // Trigger reflow biar animasi CSS jalan
+                void tabSekolah.offsetWidth; 
+                tabSekolah.classList.add('slide-enter-active');
+            } else {
+                // Aktifkan Tombol Supplier (Warna Biru Primary)
+                btnSupplier.className = 'px-8 py-3 rounded-xl font-bold text-sm transition-all duration-300 bg-[#1A9BD5] text-white shadow-md flex items-center gap-2';
+                // Matikan Tombol Sekolah (Transparan)
+                btnSekolah.className = 'px-8 py-3 rounded-xl font-bold text-sm transition-all duration-300 bg-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50 flex items-center gap-2';
+                
+                // Sembunyikan Sekolah, Tampilkan Supplier dengan transisi
+                tabSekolah.classList.add('hidden');
+                tabSupplier.classList.remove('hidden');
+                
+                // Trigger reflow biar animasi CSS jalan
+                void tabSupplier.offsetWidth;
+                tabSupplier.classList.add('slide-enter-active');
+            }
+        }
+    </script>
 </x-app-layout>
