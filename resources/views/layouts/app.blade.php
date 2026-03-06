@@ -54,6 +54,11 @@
                             Data Siswa (NFC)
                         </a>
 
+                        <a href="{{ route('classes.index') }}" class="group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 font-semibold {{ request()->routeIs('classes.*') ? 'bg-white text-[#1A9BD5] shadow-lg shadow-black/10 translate-x-1' : 'text-white/80 hover:bg-white/10 hover:text-white hover:translate-x-2' }}">
+                        <svg class="w-5 h-5 transition-transform duration-300 {{ request()->routeIs('classes.*') ? 'text-[#1A9BD5]' : 'text-white/70 group-hover:scale-110 group-hover:text-white' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                        Manajemen Kelas
+                    </a>
+
                         <div class="pt-5 pb-2">
                             <p class="px-4 text-[10px] font-black tracking-widest text-white/50 uppercase">Sistem Laporan</p>
                         </div>

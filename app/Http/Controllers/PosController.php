@@ -11,21 +11,16 @@ use App\Models\WalletLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon; // 🔥 Wajib ada buat ngecek tanggal hari ini
 
 class PosController extends Controller
 {
-    /**
-     * Menampilkan halaman kasir (POS)
-     */
     public function index()
     {
         $products = Product::where('stock', '>', 0)->get();
         return view('pos.index', compact('products'));
     }
 
-    /**
-     * Memproses transaksi pembayaran
-     */
     public function store(Request $request)
     {
         // 1. VALIDASI INPUT
@@ -42,17 +37,17 @@ class PosController extends Controller
             ], 422);
         }
 
-        // 2. CEK DATA SISWA BERDASARKAN KARTU
-        $student = Student::where('nfc_card_id', $request->nfc_card_id)->first();
-        if (!$student) {
-            return response()->json(['status' => 'error', 'message' => 'Kartu Tidak Dikenal!'], 404);
-        }
-
         // Membersihkan format Rupiah (jaga-jaga dari frontend)
         $cleanAmount = preg_replace('/[^0-9]/', '', $request->total_amount);
         $payAmount = (float) $cleanAmount;
 
-        // 3. CEK KECUKUPAN SALDO
+        // 2. CEK DATA SISWA BERDASARKAN KARTU (Sambil narik data Kelasnya)
+        $student = Student::with('schoolClass')->where('nfc_card_id', $request->nfc_card_id)->first();
+        if (!$student) {
+            return response()->json(['status' => 'error', 'message' => 'Kartu Tidak Dikenal!'], 404);
+        }
+
+        // 3. CEK KECUKUPAN SALDO DOMPET
         if ($student->wallet_balance < $payAmount) {
             return response()->json([
                 'status' => 'error',
@@ -60,7 +55,29 @@ class PosController extends Controller
             ], 400);
         }
 
-        // 🔥 FIX: CEK KETERSEDIAAN STOK (ANTI BARANG GAIB)
+        // 🔥 4. CEK LIMIT JAJAN HARIAN PER KELAS
+        if ($student->schoolClass && $student->schoolClass->daily_limit_regular > 0) {
+            $limitHarian = $student->schoolClass->daily_limit_regular;
+            
+            // Hitung total jajan si anak HARI INI saja
+            $jajanHariIni = Transaction::where('student_id', $student->id)
+                                ->where('status', 'success')
+                                ->whereDate('created_at', Carbon::today())
+                                ->sum('total_amount');
+            
+            $sisaLimit = $limitHarian - $jajanHariIni;
+
+            // Tolak transaksi kalau tagihannya lebih gede dari sisa jatah dia hari ini
+            if ($payAmount > $sisaLimit) {
+                $sisaFormat = number_format(max(0, $sisaLimit), 0, ',', '.');
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Limit Jajan Habis! Sisa kuota jajan hari ini: Rp ' . $sisaFormat
+                ], 400);
+            }
+        }
+
+        // 5. CEK KETERSEDIAAN STOK (ANTI BARANG GAIB)
         foreach ($request->cart as $item) {
             $checkProduct = Product::find($item['id']);
             if (!$checkProduct) {
@@ -69,12 +86,12 @@ class PosController extends Controller
             if ($checkProduct->stock < $item['qty']) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => 'Stok "' . $checkProduct->name . '" tidak cukup! Sisa di gudang cuma ' . $checkProduct->stock . ' item.'
+                    'message' => 'Stok "' . $checkProduct->name . '" tidak cukup! Sisa: ' . $checkProduct->stock
                 ], 400);
             }
         }
 
-        // 4. EKSEKUSI TRANSAKSI (DB TRANSACTION)
+        // 6. EKSEKUSI TRANSAKSI KASIR (DB TRANSACTION)
         try {
             $transaction = DB::transaction(function () use ($request, $student, $payAmount) {
                 
@@ -89,11 +106,9 @@ class PosController extends Controller
 
                 // B. Potong Saldo Siswa
                 $oldBalance = (float) $student->wallet_balance;
-
                 if ($oldBalance < $payAmount) {
                     throw new \Exception("Saldo tidak cukup! Saldo: $oldBalance, Tagihan: $payAmount");
                 }
-
                 $student->wallet_balance = $oldBalance - $payAmount;
                 $student->save();
 
@@ -107,9 +122,8 @@ class PosController extends Controller
                     'description'  => 'Jajan di Kantin (Ref: ' . $newTransaction->invoice_code . ')'
                 ]);
 
-                // D. Simpan Detail Barang & Potong Stok
+                // D. Simpan Detail Barang, Modal, & Potong Stok
                 foreach ($request->cart as $item) {
-                     // Cari datanya dulu biar dapet Harga Modal
                      $product = Product::find($item['id']);
                      $capitalPrice = $product ? $product->price_capital : 0;
 
@@ -118,12 +132,10 @@ class PosController extends Controller
                          'product_id'             => $item['id'],
                          'qty'                    => $item['qty'], 
                          'price_at_transaction'   => $item['price'],
-                         // 🔥 Nyatet Harga Modal & Subtotal ke Nota!
                          'capital_at_transaction' => $capitalPrice, 
                          'subtotal'               => $item['qty'] * $item['price']
                      ]);
 
-                     // Potong stoknya
                      if ($product) {
                          $product->decrement('stock', $item['qty']);
                      }
@@ -132,11 +144,11 @@ class PosController extends Controller
                  return $newTransaction;
             });
 
-            // 5. RESPONSE SUKSES
+            // 7. RESPONSE SUKSES
             return response()->json([
                 'status' => 'success',
                 'message' => 'Transaksi Berhasil!',
-                'transaction_id' => $transaction->id, // Kirim ID untuk cetak struk
+                'transaction_id' => $transaction->id, 
                 'sisa_saldo' => $student->wallet_balance,
             ], 200);
 
@@ -148,14 +160,9 @@ class PosController extends Controller
         }
     }
 
-    /**
-     * Menampilkan template struk thermal untuk diprint
-     */
     public function printReceipt(Transaction $transaction)
     {
-        // Load relasi agar data di struk lengkap
         $transaction->load(['items.product', 'student']);
-        
         return view('pos.receipt', compact('transaction'));
     }
 }

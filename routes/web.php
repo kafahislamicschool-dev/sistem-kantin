@@ -65,6 +65,13 @@ Route::middleware('auth')->group(function () {
         Route::post('students/{student}/topup', [StudentController::class, 'topUp'])->name('students.topup');
         Route::resource('students', StudentController::class);
 
+        // Route Import & Download Template Siswa
+        Route::get('/students-template/download', [App\Http\Controllers\StudentController::class, 'downloadTemplate'])->name('students.template');
+        Route::post('/students/import', [App\Http\Controllers\StudentController::class, 'import'])->name('students.import');
+
+        // Route Master Data Kelas
+        Route::resource('classes', App\Http\Controllers\SchoolClassController::class)->except(['create', 'show', 'edit']);
+
         // C. Laporan Transaksi
         Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
         Route::get('/transactions/export', [TransactionController::class, 'export'])->name('transactions.export'); 
