@@ -16,6 +16,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\SchoolClassController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TopupController;
+use App\Http\Controllers\SettingController; // 🔥 UDAH GW IMPORT DI SINI
 
 // --- IMPORT MIDDLEWARE ---
 use App\Http\Middleware\IsAdmin;
@@ -33,7 +34,6 @@ Route::get('/', function () {
 
 // 2. Logic Dashboard & Redirect Role Penjaga Portal
 Route::get('/dashboard', function () {
-    /** @var \App\Models\User $user */
     $user = Auth::user();
 
     // Jika KASIR login -> Langsung lempar ke POS
@@ -58,6 +58,11 @@ Route::middleware('auth')->group(function () {
     |--------------------------------------------------------------------------
     */
     Route::middleware(IsAdmin::class)->group(function () {
+
+        // I. Pengaturan Identitas Toko (Logo & Nama)
+        // 🔥 Penulisan lebih rapi karena udah di-import di atas
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+        Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
         
         // A. Manajemen Produk (Inventory)
         Route::resource('products', ProductController::class);
@@ -98,7 +103,9 @@ Route::middleware('auth')->group(function () {
         Route::prefix('integrations')->name('integrations.')->group(function () {
             Route::get('/', [IntegrationController::class, 'index'])->name('index');
             Route::post('/update', [IntegrationController::class, 'update'])->name('update');
-            Route::get('/sync', [IntegrationController::class, 'sync'])->name('sync'); // 🔥 Berubah jadi GET agar tombol HTML bisa berfungsi
+            
+            // 🔥 KEMBALIKAN JADI POST DEMI KEAMANAN!
+            Route::post('/sync', [IntegrationController::class, 'sync'])->name('sync'); 
         });
     });
 

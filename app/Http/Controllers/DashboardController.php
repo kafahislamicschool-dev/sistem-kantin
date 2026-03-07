@@ -7,6 +7,7 @@ use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\Product;
 use App\Models\Student;
+use App\Models\Topup;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -16,56 +17,55 @@ class DashboardController extends Controller
     {
         $today = Carbon::today();
 
-        // 1. STATISTIK UMUM
+        // ====================================================================
+        // 1. STATISTIK UMUM & KEUANGAN HARI INI
+        // ====================================================================
         $todayIncome = Transaction::whereDate('created_at', $today)
             ->where('status', 'success')
-            ->sum('total_amount'); // Total Uang Laci Fisik
+            ->sum('total_amount');
 
         $todayTransactionCount = Transaction::whereDate('created_at', $today)
             ->where('status', 'success')
             ->count();
 
-        // 2. LOGIC SPLIT KEUANGAN (SEKOLAH VS SUPPLIER)
+        // ====================================================================
+        // 2. LOGIC SPLIT KEUANGAN (ZONA SEKOLAH VS ZONA SUPPLIER)
+        // ====================================================================
         $todayItems = TransactionItem::whereHas('transaction', function ($query) use ($today) {
                 $query->whereDate('created_at', $today)->where('status', 'success');
             })->with('product')->get();
 
-        // Variabel Zona 1: Milik Sekolah
-        $schoolOwnProductSales = 0;   // Omzet
-        $schoolOwnProductCapital = 0; // Modal (HPP)
+        $schoolOwnProductSales = 0;
+        $schoolOwnProductCapital = 0;
         
-        // Variabel Zona 2: Konsinyasi
-        $consignmentSales = 0;        // Uang siswa bayar barang titipan
-        $totalToSupplier = 0;         // Hak Bapak Andi dkk (Modal)
-        $schoolProfitFromConsignment = 0; // Komisi sekolah
+        $consignmentSales = 0;
+        $totalToSupplier = 0;
+        $schoolProfitFromConsignment = 0;
 
         foreach ($todayItems as $item) {
             if ($item->product->type === 'consignment') {
-                // LOGIC BARANG TITIPAN
-                $itemTotal = $item->qty * $item->price_at_transaction; // Uang dari siswa
-                $supplierCut = $item->qty * $item->product->price_capital; // Harga Modal/Hak Supplier
-                $schoolCut = $itemTotal - $supplierCut; // Komisi Sekolah
+                $itemTotal = $item->qty * $item->price_at_transaction;
+                $supplierCut = $item->qty * $item->product->price_capital;
+                $schoolCut = $itemTotal - $supplierCut;
 
                 $consignmentSales += $itemTotal;
                 $totalToSupplier += $supplierCut;
                 $schoolProfitFromConsignment += $schoolCut;
             } else {
-                // LOGIC BARANG SEKOLAH (BELI PUTUS)
-                $itemTotal = $item->qty * $item->price_at_transaction; // Omzet
-                $itemCapital = $item->qty * $item->product->price_capital; // Modal belanja
+                $itemTotal = $item->qty * $item->price_at_transaction;
+                $itemCapital = $item->qty * $item->product->price_capital;
 
                 $schoolOwnProductSales += $itemTotal;
                 $schoolOwnProductCapital += $itemCapital;
             }
         }
 
-        // Laba Bersih Barang Sendiri = Omzet - Modal Belanja
         $schoolOwnProductNetProfit = $schoolOwnProductSales - $schoolOwnProductCapital;
-        
-        // Grand Total Laba Bersih Hari Ini = Laba Barang Sendiri + Komisi Titipan
         $netSchoolProfit = $schoolOwnProductNetProfit + $schoolProfitFromConsignment;
 
-        // 3. PRODUK TERLARIS (TOP 5)
+        // ====================================================================
+        // 3. PERINGATAN STOK & PRODUK TERLARIS
+        // ====================================================================
         $topProducts = TransactionItem::select('product_id', DB::raw('SUM(qty) as total_qty'))
             ->whereHas('transaction', function ($query) use ($today) {
                 $query->whereDate('created_at', $today)->where('status', 'success');
@@ -76,7 +76,6 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
-        // 4. STOK KRITIS & DATA UMUM
         $lowStockProducts = Product::where('stock', '<', 10)
             ->orderBy('stock', 'asc')
             ->limit(5)
@@ -85,22 +84,92 @@ class DashboardController extends Controller
         $totalStudents = Student::count();
         $totalProducts = Product::count();
 
-        // 5. DATA CHART (Biarin aja buat nanti kalau mau dipakai)
-        $chartData = Transaction::select(
-                DB::raw('DATE(created_at) as date'),
-                DB::raw('SUM(total_amount) as total')
-            )
-            ->where('status', 'success')
-            ->where('created_at', '>=', now()->subDays(7))
-            ->groupBy('date')
-            ->get();
+        // ====================================================================
+        // 4. DATA GRAFIK (CHART) DINAMIS - SIAP DISAJIKAN KE APEXCHARTS
+        // ====================================================================
+        
+        // A. Data Mingguan (7 Hari Terakhir)
+        $weeklyRaw = Transaction::select(DB::raw('DATE(created_at) as date'), DB::raw('SUM(total_amount) as total'))
+            ->where('status', 'success')->where('created_at', '>=', Carbon::today()->subDays(6))
+            ->groupBy('date')->get();
+        
+        $weeklyLabels = [];
+        $weeklyData = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $dateStr = Carbon::today()->subDays($i)->format('Y-m-d');
+            $weeklyLabels[] = Carbon::parse($dateStr)->translatedFormat('d M'); // Cth: 07 Mar
+            $weeklyData[] = $weeklyRaw->where('date', $dateStr)->first()->total ?? 0;
+        }
+
+        // B. Data Tahunan (12 Bulan di Tahun Ini)
+        $yearlyRaw = Transaction::select(DB::raw('MONTH(created_at) as month'), DB::raw('SUM(total_amount) as total'))
+            ->where('status', 'success')->whereYear('created_at', Carbon::now()->year)
+            ->groupBy('month')->get();
+            
+        $yearlyLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+        $yearlyData = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $yearlyData[] = $yearlyRaw->where('month', $m)->first()->total ?? 0;
+        }
+
+        // Bungkus jadi JSON biar Front-End Javascript gampang bacanya
+        $chartData = json_encode([
+            'weekly' => ['labels' => $weeklyLabels, 'data' => $weeklyData],
+            'yearly' => ['labels' => $yearlyLabels, 'data' => $yearlyData],
+        ]);
+
+        // ====================================================================
+        // 5. TIMELINE LOG AKTIVITAS (INTEGRASI MULTI-TABLE)
+        // ====================================================================
+        $activities = collect();
+
+        // Ambil 5 Transaksi Terakhir
+        $latestTransactions = Transaction::with('cashier', 'student')->latest()->take(5)->get();
+        foreach($latestTransactions as $trx) {
+            $activities->push([
+                'timestamp' => $trx->created_at,
+                'type' => 'transaction',
+                'title' => 'Transaksi Selesai',
+                'desc' => "Kasir {$trx->cashier->name} melayani pembelian siswa {$trx->student->name} senilai Rp " . number_format($trx->total_amount, 0, ',', '.'),
+                'time_human' => $trx->created_at->diffForHumans()
+            ]);
+        }
+
+        // Ambil 5 Top-Up Terakhir
+        $latestTopups = Topup::with('student')->where('status', 'success')->latest()->take(5)->get();
+        foreach($latestTopups as $topup) {
+            $activities->push([
+                'timestamp' => $topup->created_at,
+                'type' => 'topup',
+                'title' => 'Dana Top-Up Masuk',
+                'desc' => "Saldo sebesar Rp " . number_format($topup->amount, 0, ',', '.') . " berhasil ditambahkan ke akun {$topup->student->name}.",
+                'time_human' => $topup->created_at->diffForHumans()
+            ]);
+        }
+
+        // Ambil 5 Barang Baru Terakhir
+        $latestProducts = Product::latest()->take(5)->get();
+        foreach($latestProducts as $prod) {
+            $activities->push([
+                'timestamp' => $prod->created_at,
+                'type' => 'product',
+                'title' => 'Barang Baru Ditambahkan',
+                'desc' => "Admin menambahkan item baru: {$prod->name} (" . ($prod->type == 'consignment' ? 'Titipan Supplier' : 'Milik Sekolah') . ").",
+                'time_human' => $prod->created_at->diffForHumans()
+            ]);
+        }
+
+        // Urutkan dari yang paling baru kejadiannya, lalu ambil 8 teratas saja buat ditampilin
+        $recentActivities = $activities->sortByDesc('timestamp')->take(8)->values();
+
 
         return view('dashboard', compact(
             'todayIncome', 'todayTransactionCount', 
             'schoolOwnProductSales', 'schoolOwnProductCapital', 'schoolOwnProductNetProfit',
             'consignmentSales', 'totalToSupplier', 'schoolProfitFromConsignment',
             'netSchoolProfit',
-            'topProducts', 'lowStockProducts', 'totalStudents', 'totalProducts'
+            'topProducts', 'lowStockProducts', 'totalStudents', 'totalProducts',
+            'chartData', 'recentActivities'
         ));
     }
 }

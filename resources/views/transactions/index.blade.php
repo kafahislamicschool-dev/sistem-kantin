@@ -1,135 +1,167 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-primary">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-            </svg>
-            Laporan Transaksi
-        </h2>
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-[#1A9BD5] rounded-xl text-white shadow-md">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+            </div>
+            <div>
+                <h2 class="font-black text-xl text-gray-800 tracking-tight">
+                    Laporan Transaksi Penjualan
+                </h2>
+                <p class="text-xs font-bold text-gray-500 uppercase tracking-widest mt-0.5">Riwayat Jajan Siswa di Mesin POS</p>
+            </div>
+        </div>
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+    <style>
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.4s ease-out forwards;
+        }
+    </style>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div class="py-8 bg-gray-50 min-h-screen">
+        <div class="w-full px-4 sm:px-6 lg:px-8 max-w-full">
+
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
                 
-                <div class="bg-gradient-to-br from-primary to-blue-600 rounded-2xl p-6 text-white shadow-xl shadow-blue-200 relative overflow-hidden group">
-                    <div class="absolute -right-6 -top-6 w-32 h-32 bg-white/10 rounded-full group-hover:scale-110 transition duration-500"></div>
-                    
-                    <h3 class="text-blue-100 text-sm font-medium mb-1 relative z-10">Total Pemasukan (Periode Ini)</h3>
-                    <div class="text-3xl font-bold relative z-10">Rp {{ number_format($totalOmzet, 0, ',', '.') }}</div>
-                    
-                    <div class="mt-4 text-xs text-blue-200 bg-white/20 inline-flex items-center px-3 py-1 rounded-full relative z-10">
-                        <svg class="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                        {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
+                <div class="bg-gradient-to-br from-[#1A9BD5] to-blue-800 rounded-3xl shadow-xl p-8 flex flex-col justify-center text-white relative overflow-hidden group opacity-0 animate-fade-in-up" style="animation-delay: 0.1s;">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full blur-2xl transform translate-x-10 -translate-y-10 group-hover:scale-110 transition-transform duration-700"></div>
+                    <div class="relative z-10">
+                        <div class="flex justify-between items-start mb-2">
+                            <p class="text-blue-100 text-[11px] font-black uppercase tracking-widest">Total Pemasukan Kotor</p>
+                            <div class="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
+                                <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            </div>
+                        </div>
+                        <h3 class="text-4xl font-black tracking-tighter mb-4">Rp {{ number_format($totalOmzet, 0, ',', '.') }}</h3>
+                        
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs font-bold tracking-wide backdrop-blur-sm w-max">
+                            <svg class="w-3.5 h-3.5 text-blue-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
+                        </div>
                     </div>
                 </div>
 
-                <div class="md:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex flex-col justify-center">
-                    <div class="flex flex-col md:flex-row gap-4 items-end justify-between w-full">
+                <div class="xl:col-span-2 bg-white rounded-3xl p-6 shadow-sm border border-gray-100 flex flex-col justify-center opacity-0 animate-fade-in-up" style="animation-delay: 0.2s;">
+                    <div class="flex flex-col lg:flex-row gap-6 items-end justify-between w-full">
                         
-                        <form action="{{ route('transactions.index') }}" method="GET" class="flex flex-col md:flex-row gap-4 items-end w-full md:w-auto flex-1">
+                        <form action="{{ route('transactions.index') }}" method="GET" class="flex flex-col sm:flex-row gap-4 items-end w-full lg:w-auto flex-1">
                             <div class="w-full">
-                                <label class="text-xs text-gray-500 mb-1 font-bold">Dari Tanggal</label>
-                                <input type="date" name="start_date" value="{{ $startDate }}" class="w-full rounded-lg border-gray-300 focus:ring-primary focus:border-primary text-sm shadow-sm">
+                                <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Dari Tanggal</label>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                        <svg class="h-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                    </div>
+                                    <input type="date" name="start_date" value="{{ $startDate }}" class="w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                                </div>
                             </div>
+                            
                             <div class="w-full">
-                                <label class="text-xs text-gray-500 mb-1 font-bold">Sampai Tanggal</label>
-                                <input type="date" name="end_date" value="{{ $endDate }}" class="w-full rounded-lg border-gray-300 focus:ring-primary focus:border-primary text-sm shadow-sm">
+                                <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Sampai Tanggal</label>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                        <svg class="h-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                    </div>
+                                    <input type="date" name="end_date" value="{{ $endDate }}" class="w-full rounded-2xl border-gray-200 pl-11 py-3 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 text-sm font-bold text-gray-700 transition-all shadow-sm">
+                                </div>
                             </div>
-                            <button type="submit" class="bg-gray-800 hover:bg-gray-900 text-white px-6 py-2.5 rounded-lg text-sm font-bold transition shadow-md flex items-center justify-center gap-2 h-[42px] min-w-[100px]">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-                                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                                </svg>
-                                Filter
+                            
+                            <button type="submit" class="w-full sm:w-auto bg-[#1A9BD5] text-white px-6 py-3 rounded-2xl font-black text-sm hover:bg-blue-600 transition-all duration-300 shadow-md hover:shadow-lg flex items-center justify-center gap-2 h-[46px]">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
+                                FILTER
                             </button>
                         </form>
 
-                        <div class="flex gap-2 w-full md:w-auto border-t md:border-t-0 md:border-l border-gray-100 pt-4 md:pt-0 md:pl-4">
-                            <a href="{{ route('transactions.export', ['format' => 'xlsx', 'start_date' => $startDate, 'end_date' => $endDate]) }}" target="_blank" class="flex-1 md:flex-none bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-bold transition shadow-md flex items-center justify-center gap-2 h-[42px]" title="Download Excel">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-                                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-                                </svg>
-                                Excel
+                        <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto border-t lg:border-t-0 lg:border-l border-gray-100 pt-5 lg:pt-0 lg:pl-6">
+                            <a href="{{ route('transactions.export', ['format' => 'xlsx', 'start_date' => $startDate, 'end_date' => $endDate]) }}" target="_blank" class="w-full sm:w-auto bg-emerald-50 text-emerald-600 border border-emerald-200 px-5 py-3 rounded-2xl font-black text-sm hover:bg-emerald-500 hover:text-white transition-all duration-300 shadow-sm flex items-center justify-center gap-2 h-[46px]">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                EXCEL
                             </a>
-                            <a href="{{ route('transactions.export', ['format' => 'csv', 'start_date' => $startDate, 'end_date' => $endDate]) }}" target="_blank" class="flex-1 md:flex-none bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg text-sm font-bold transition shadow-md flex items-center justify-center gap-2 h-[42px]" title="Download CSV">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-                                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                                </svg>
+                            <a href="{{ route('transactions.export', ['format' => 'csv', 'start_date' => $startDate, 'end_date' => $endDate]) }}" target="_blank" class="w-full sm:w-auto bg-gray-50 text-gray-600 border border-gray-200 px-5 py-3 rounded-2xl font-black text-sm hover:bg-gray-600 hover:text-white transition-all duration-300 shadow-sm flex items-center justify-center gap-2 h-[46px]">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                 CSV
                             </a>
                         </div>
+                        
                     </div>
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border border-gray-100">
-                <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex items-center gap-2">
-                    <div class="w-2 h-6 bg-primary rounded-full"></div>
-                    <h3 class="font-bold text-gray-800">Riwayat Transaksi</h3>
+            <div class="bg-white shadow-sm sm:rounded-3xl border border-gray-100 overflow-hidden opacity-0 animate-fade-in-up" style="animation-delay: 0.3s;">
+                <div class="px-8 py-6 border-b border-gray-100 bg-[#1A9BD5]/5 flex items-center gap-3">
+                    <div class="p-2 bg-[#1A9BD5] rounded-xl text-white">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    </div>
+                    <h3 class="text-lg font-black text-gray-900 tracking-tight">Rincian Transaksi Jajan</h3>
                 </div>
 
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200">
+                    <table class="min-w-full divide-y divide-gray-100">
                         <thead class="bg-white">
                             <tr>
-                                <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Invoice & Waktu</th>
-                                <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Siswa</th>
-                                <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Kasir</th>
-                                <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Total</th>
-                                <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Aksi</th>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Invoice & Waktu</th>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Siswa Pembeli</th>
+                                <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Kasir Penjaga</th>
+                                <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Total Bayar</th>
+                                <th class="px-8 py-5 text-right text-xs font-black text-gray-400 uppercase tracking-widest">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-100">
+                        <tbody class="bg-white divide-y divide-gray-50">
                             @forelse($transactions as $trx)
-                            <tr class="hover:bg-gray-50 transition group">
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="flex items-center gap-3">
-                                        <div class="p-2 bg-blue-50 text-primary rounded-lg">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
-                                              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                                            </svg>
+                            <tr class="hover:bg-blue-50/50 transition-colors group border-b border-gray-50">
+                                <td class="px-8 py-5 whitespace-nowrap">
+                                    <div class="flex items-center gap-4">
+                                        <div class="p-2.5 bg-gray-50 text-gray-400 rounded-xl group-hover:bg-[#1A9BD5] group-hover:text-white transition-colors shadow-sm">
+                                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                         </div>
                                         <div>
-                                            <div class="font-bold text-gray-800 text-sm">{{ $trx->invoice_code }}</div>
-                                            <div class="text-xs text-gray-500 flex items-center gap-1">
-                                                <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                            <div class="font-black text-gray-900 text-sm tracking-wide mb-0.5">{{ $trx->invoice_code }}</div>
+                                            <div class="text-[11px] font-bold text-gray-400 uppercase flex items-center gap-1">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                                 {{ $trx->created_at->format('d M Y, H:i') }}
                                             </div>
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm font-medium text-gray-900">{{ $trx->student->name }}</div>
-                                    <div class="text-xs text-gray-500">{{ $trx->student->schoolClass->name ?? '-' }}</div>
+                                <td class="px-8 py-5 whitespace-nowrap">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-full bg-blue-100 text-[#1A9BD5] flex items-center justify-center font-black text-xs border border-blue-200">
+                                            {{ substr($trx->student->name, 0, 1) }}
+                                        </div>
+                                        <div>
+                                            <div class="text-sm font-black text-gray-800">{{ $trx->student->name }}</div>
+                                            <div class="text-[11px] font-bold text-gray-400 tracking-wide">{{ $trx->student->schoolClass->name ?? 'Tanpa Divisi' }}</div>
+                                        </div>
+                                    </div>
                                 </td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 border border-gray-200">
+                                <td class="px-8 py-5 whitespace-nowrap text-center">
+                                    <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest bg-gray-100 text-gray-600 border border-gray-200 shadow-sm">
                                         {{ $trx->cashier->name }}
                                     </span>
                                 </td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="font-bold text-primary text-base">Rp {{ number_format($trx->total_amount, 0, ',', '.') }}</div>
+                                <td class="px-8 py-5 whitespace-nowrap">
+                                    <div class="font-black text-[#1A9BD5] text-lg tracking-tight">Rp {{ number_format($trx->total_amount, 0, ',', '.') }}</div>
                                 </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    <a href="{{ route('transactions.show', $trx->id) }}" class="inline-flex items-center text-primary hover:text-white border border-primary hover:bg-primary focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-xs px-3 py-1.5 text-center transition-all duration-200">
-                                        Lihat Detail
-                                        <svg aria-hidden="true" class="w-3 h-3 ml-1.5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M12.293 5.293a1 1 0 011.414 0l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-2.293-2.293a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                                <td class="px-8 py-5 whitespace-nowrap text-right">
+                                    <a href="{{ route('transactions.show', $trx->id) }}" class="inline-flex items-center gap-1.5 text-[#1A9BD5] hover:text-white border-2 border-[#1A9BD5] hover:bg-[#1A9BD5] font-black rounded-xl text-xs px-4 py-2 transition-all duration-300 shadow-sm hover:shadow-md">
+                                        LIHAT NOTA
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                                     </a>
                                 </td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="5" class="px-6 py-12 text-center">
-                                    <div class="flex flex-col items-center justify-center">
-                                        <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-3 text-gray-400">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8">
-                                              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                                            </svg>
-                                        </div>
-                                        <p class="text-gray-500 font-medium">Tidak ada transaksi ditemukan.</p>
-                                        <p class="text-gray-400 text-sm">Coba ubah filter tanggalnya.</p>
+                                <td colspan="5" class="px-8 py-20 text-center">
+                                    <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-50 mb-4 border border-gray-100 shadow-sm">
+                                        <svg class="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                     </div>
+                                    <p class="text-gray-400 font-bold">Tidak ada transaksi ditemukan pada rentang tanggal ini.</p>
                                 </td>
                             </tr>
                             @endforelse
@@ -137,9 +169,11 @@
                     </table>
                 </div>
                 
-                <div class="px-6 py-4 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
-                    {{ $transactions->appends(['start_date' => $startDate, 'end_date' => $endDate])->links() }}
-                </div>
+                @if($transactions->hasPages())
+                    <div class="px-8 py-5 border-t border-gray-100 bg-gray-50/50 flex justify-center sm:justify-end">
+                        {{ $transactions->appends(['start_date' => $startDate, 'end_date' => $endDate])->links() }}
+                    </div>
+                @endif
             </div>
 
         </div>

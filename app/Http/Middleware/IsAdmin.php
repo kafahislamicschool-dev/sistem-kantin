@@ -15,11 +15,16 @@ class IsAdmin
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // Cek: Kalau user BUKAN admin, tendang keluar (403 Forbidden)
-        if ($request->user()->role !== 'admin') {
-            abort(403, 'AKSES DITOLAK: KHUSUS ADMIN!');
+        // Pengecekan Sakti: Kalau yang login BUKAN Admin
+        if ($request->user() && $request->user()->role !== 'admin') {
+            
+            // Jangan dikasih layar error 403, tapi lempar balik ke mesin kasir!
+            // Sekalian bawa pesan error biar SweetAlert di POS.index nyala.
+            return redirect()->route('pos.index')->with('error', 'Akses Ditolak! Halaman tersebut khusus Administrator.');
+            
         }
 
+        // Kalau yang login beneran Admin (Pak Abdul), silakan lewat!
         return $next($request);
     }
 }
