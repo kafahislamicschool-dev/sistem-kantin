@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Http; // 🔥 IMPORT HTTP BUAT NGOBROL SAMA GOOGLE
 
 class LoginRequest extends FormRequest
 {
@@ -29,6 +30,34 @@ class LoginRequest extends FormRequest
         return [
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
+            
+            // 🔥 SENSOR ANTI-BOT (RECAPTCHA)
+            'g-recaptcha-response' => ['required', function ($attribute, $value, $fail) {
+                
+                // Tembak API Google buat ngecek keaslian centangan user
+                // (Baris di bawah ini adalah Mantra Gaib buat ngilangin error merah Intelephense di VS Code)
+                /** @var \Illuminate\Http\Client\Response $response */
+                $response = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
+                    'secret' => env('RECAPTCHA_SECRET_KEY'),
+                    'response' => $value,
+                    'remoteip' => request()->ip()
+                ]);
+
+                // Kalau Google bilang ini BOT atau gagal validasi
+                if (!$response->json('success')) {
+                    $fail('Sistem mendeteksi aktivitas mencurigakan. Coba centang ulang!');
+                }
+            }],
+        ];
+    }
+
+    /**
+     * Custom pesan error biar lebih elegan pakai bahasa Indonesia
+     */
+    public function messages(): array
+    {
+        return [
+            'g-recaptcha-response.required' => 'Wajib centang kotak "I\'m not a robot" untuk keamanan!',
         ];
     }
 

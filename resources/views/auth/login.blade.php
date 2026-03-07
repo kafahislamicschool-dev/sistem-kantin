@@ -1,4 +1,6 @@
 <x-guest-layout>
+    <script src="https://www.google.com/recaptcha/enterprise.js" async defer></script>
+    
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
     <form method="POST" action="{{ route('login') }}" class="space-y-6">
@@ -31,6 +33,11 @@
                 <input id="password" type="password" name="password" required autocomplete="current-password" class="w-full rounded-2xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 py-3.5 pl-12 pr-4 font-black text-gray-800 shadow-sm bg-gray-50 focus:bg-white transition-all tracking-widest" placeholder="••••••••">
             </div>
             <x-input-error :messages="$errors->get('password')" class="mt-2 text-rose-500 text-xs font-bold" />
+        </div>
+
+        <div class="mb-2 mt-4 flex flex-col items-center">
+            <div class="g-recaptcha" data-sitekey="{{ env('RECAPTCHA_SITE_KEY') }}"></div>
+            <x-input-error :messages="$errors->get('g-recaptcha-response')" class="mt-2 text-rose-500 text-[11px] font-black uppercase tracking-widest text-center" />
         </div>
 
         <div class="pt-2">
