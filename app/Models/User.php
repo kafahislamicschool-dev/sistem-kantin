@@ -10,10 +10,17 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, \Laravel\Sanctum\HasApiTokens;
 
     /**
      * The attributes that are mass assignable.
+     *
+     * SEC (mass assignment / privilege escalation): `role` SENGAJA
+     * DIBUANG dari $fillable. Sebelumnya `role` bisa ikut terisi dari
+     * request mentah (mis. form registrasi / user management), sehingga
+     * user biasa berpotensi menaikkan dirinya jadi admin. Set role
+     * secara eksplisit, contoh: `$user->role = 'cashier'; $user->save();`
+     * atau `$user->forceFill(['role' => ...])->save();`
      *
      * @var list<string>
      */
@@ -22,7 +29,6 @@ class User extends Authenticatable
         'email',
         'avatar',
         'password',
-        'role',  // admin, cashier, parent
         'phone',
     ];
 

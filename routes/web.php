@@ -27,10 +27,6 @@ use App\Http\Middleware\IsAdmin;
 |--------------------------------------------------------------------------
 */
 
-// Rute khusus Installer
-Route::get('/install', [App\Http\Controllers\InstallController::class, 'index'])->name('installer.index');
-Route::post('/install/setup', [App\Http\Controllers\InstallController::class, 'setup'])->name('installer.setup');
-
 // 1. Halaman Utama (Landing Page)
 Route::get('/', function () {
     return view('welcome');

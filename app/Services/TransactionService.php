@@ -40,10 +40,20 @@ class TransactionService
                 $totalAmount += $subtotal;
 
                 // Siapkan data untuk disimpan nanti
+                //
+                // SEC (MEDIUM-5): `capital` WAJIB diambil dari master produk
+                // pada saat transaksi terjadi (snapshot harga modal) dan ikut
+                // dibawa ke TransactionItem. Sebelumnya field ini tidak
+                // disiapkan di sini, sehingga kolom `capital_at_transaction`
+                // selalu tersimpan 0. Akibatnya laporan laba/modal
+                // (ReportController, DashboardController) menghitung modal
+                // = 0 dan laba jadi menggelembung.
                 $transactionItems[] = [
                     'product' => $product,
                     'qty' => $item['qty'],
-                    'price' => $product->price_sell
+                    'price' => $product->price_sell,
+                    'capital' => $product->price_capital,
+                    'subtotal' => $subtotal,
                 ];
             }
 
@@ -82,7 +92,12 @@ class TransactionService
                     'transaction_id' => $transaction->id,
                     'product_id' => $data['product']->id,
                     'qty' => $data['qty'],
-                    'price_at_transaction' => $data['price']
+                    'price_at_transaction' => $data['price'],
+                    // SEC (MEDIUM-5): snapshot harga modal SAAT transaksi.
+                    // Tanpa baris ini kolom `capital_at_transaction` tersimpan 0
+                    // dan semua laporan laba/modal jadi salah.
+                    'capital_at_transaction' => $data['capital'],
+                    'subtotal' => $data['subtotal']
                 ]);
             }
 

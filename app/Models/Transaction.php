@@ -10,10 +10,17 @@ class Transaction extends Model
     use HasFactory;
 
     /**
-     * guarded digunakan untuk menentukan kolom mana yang TIDAK boleh diisi secara mass-assignment.
-     * Kita proteksi 'id' saja, sisanya bebas diisi.
+     * SEC (mass assignment): kolom eksplisit yang boleh diisi massal.
+     * Sebelumnya `$guarded = ['id']` membuat SEMUA kolom (termasuk kolom
+     * finansial) bisa ditimpa dari request.
      */
-    protected $guarded = ['id'];
+    protected $fillable = [
+        'invoice_code',
+        'student_id',
+        'cashier_id',
+        'total_amount',
+        'status',
+    ];
 
     /**
      * Relasi ke Siswa (Student)

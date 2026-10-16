@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\TransactionItem;
+use App\Support\ReportMath;
 use Carbon\Carbon;
 use App\Models\Supplier;
 
@@ -40,10 +41,12 @@ class ReportController extends Controller
         ];
 
         foreach ($items as $item) {
-            // Hitung dari data yang tersimpan di nota (transaction_items)
-            $omset = $item->qty * $item->price_at_transaction;
-            $modal = $item->qty * $item->capital_at_transaction;
-            $laba  = $omset - $modal;
+            // Hitung dari data yang tersimpan di nota (transaction_items).
+            // Rumusnya dipusatkan di ReportMath supaya sama dengan
+            // dashboard, laporan supplier, dan struk setoran.
+            $omset = ReportMath::lineTotal($item);
+            $modal = ReportMath::lineCapital($item);
+            $laba  = ReportMath::lineProfit($item);
 
             $totalOmset += $omset;
             $totalModal += $modal;
@@ -139,7 +142,7 @@ class ReportController extends Controller
 
         foreach ($items as $item) {
             $prodId = $item->product_id;
-            $modal = $item->qty * $item->capital_at_transaction;
+            $modal = ReportMath::lineCapital($item);
 
             if (!isset($products[$prodId])) {
                 $products[$prodId] = [
@@ -188,12 +191,12 @@ class ReportController extends Controller
         foreach ($items as $item) {
             $prodId = $item->product_id;
             
-            $hargaModal = $item->capital_at_transaction;
-            $hargaJual = $item->price_at_transaction;
-            
-            $modalTotal = $item->qty * $hargaModal;
-            $omsetTotal = $item->qty * $hargaJual;
-            $labaTotal = $omsetTotal - $modalTotal;
+            $hargaModal = ReportMath::unitCapital($item);
+            $hargaJual  = ReportMath::unitPrice($item);
+
+            $modalTotal = ReportMath::lineCapital($item);
+            $omsetTotal = ReportMath::lineTotal($item);
+            $labaTotal  = ReportMath::lineProfit($item);
 
             if (!isset($products[$prodId])) {
                 $products[$prodId] = [
@@ -253,18 +256,18 @@ class ReportController extends Controller
         foreach ($items as $item) {
             $product = $item->product;
             $prodId = $product ? $product->id : 'deleted_'.$item->product_id;
-            
-            $omset = $item->qty * $item->price_at_transaction;
-            $modal = $item->qty * $item->capital_at_transaction;
-            $laba  = $omset - $modal;
+
+            $omset = ReportMath::lineTotal($item);
+            $modal = ReportMath::lineCapital($item);
+            $laba  = ReportMath::lineProfit($item);
 
             if (!isset($schoolData['products'][$prodId])) {
                 $schoolData['products'][$prodId] = [
                     'name' => $product ? $product->name : 'Produk Telah Dihapus',
                     'qty' => 0,
-                    'modal_per_item' => $item->capital_at_transaction,
-                    'jual_per_item' => $item->price_at_transaction,
-                    'laba_per_item' => $item->price_at_transaction - $item->capital_at_transaction,
+                    'modal_per_item' => ReportMath::unitCapital($item),
+                    'jual_per_item' => ReportMath::unitPrice($item),
+                    'laba_per_item' => ReportMath::unitPrice($item) - ReportMath::unitCapital($item),
                     'total_laba' => 0
                 ];
             }

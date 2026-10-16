@@ -46,16 +46,32 @@ class StudentController extends Controller
             'nis' => 'nullable|string|unique:students,nis',
             'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id',
             'class_id' => 'required|exists:classes,id',
-            'user_id' => 'nullable|exists:users,id', 
+            'user_id' => 'nullable|exists:users,id',
             'wallet_balance' => 'nullable|numeric|min:0',
         ]);
 
-        // Set default 0 kalau saldo gak diisi
-        if (empty($validated['wallet_balance'])) {
-            $validated['wallet_balance'] = 0;
-        }
+        // SEC (mass assignment): `wallet_balance` sengaja TIDAK ada di
+        // Student::$fillable, jadi ia tidak boleh ikut Student::create().
+        // Saldo awal di-set eksplisit (assignment, bukan mass assignment)
+        // dan dicatat di WalletLog sebagai audit trail.
+        $initialBalance = (float) ($validated['wallet_balance'] ?? 0);
+        unset($validated['wallet_balance']);
 
-        Student::create($validated);
+        $student = Student::create($validated);
+
+        if ($initialBalance > 0) {
+            $student->wallet_balance = $initialBalance;
+            $student->save();
+
+            WalletLog::create([
+                'student_id' => $student->id,
+                'type' => 'topup',
+                'amount' => $initialBalance,
+                'last_balance' => 0,
+                'new_balance' => $initialBalance,
+                'description' => 'Saldo awal saat pendaftaran siswa oleh user ID ' . (auth()->id() ?? 'system'),
+            ]);
+        }
 
         return redirect()->route('students.index')->with('success', 'Siswa Berhasil Didaftarkan!');
     }
@@ -160,20 +176,29 @@ class StudentController extends Controller
     // 🔥 9. FUNGSI IMPORT DATA EXCEL (CSV) KE DATABASE
     public function import(Request $request)
     {
+        // SEC (MEDIUM-2): validasi file diperketat
         $request->validate([
-            'file' => 'required|mimes:csv,txt|max:2048'
+            'file' => 'required|file|mimes:csv,txt|max:2048',
         ]);
 
         $file = $request->file('file');
         $handle = fopen($file->getPathname(), "r");
+        if ($handle === false) {
+            return back()->with('error', 'Gagal membuka file CSV.');
+        }
         
         $header = true;
         $countSuccess = 0;
+        $countSkipped = 0;
+        $errors = [];
+        $rowNumber = 1;
 
         // Bungkus pakai DB Transaction biar kalau error di baris ke-10, semua di-cancel
         DB::beginTransaction();
         try {
             while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+                $rowNumber++;
+
                 // Lewati baris pertama (Header)
                 if ($header) { $header = false; continue; }
 
@@ -182,15 +207,47 @@ class StudentController extends Controller
                 $nis       = trim($data[1] ?? '');
                 $namaKelas = trim($data[2] ?? '');
                 $nfc       = trim($data[3] ?? '');
-                $saldo     = (int)($data[4] ?? 0);
+                $saldoRaw  = trim($data[4] ?? '0');
 
                 // Kalau Nama atau NIS kosong, skip baris ini
-                if (!$nama || !$nis) continue;
+                if (!$nama || !$nis) { $countSkipped++; continue; }
+
+                // SEC (MEDIUM-2): validasi per-baris. Baris error TIDAK ditelan diam;
+                // dicatat & dilaporkan, dan import tetap atomic (rollback semua).
+                if (mb_strlen($nama) > 255) {
+                    $errors[] = "Baris $rowNumber: nama terlalu panjang.";
+                    continue;
+                }
+                if (!preg_match('/^[A-Za-z0-9\-]+$/', $nis)) {
+                    $errors[] = "Baris $rowNumber: NIS '$nis' mengandung karakter tidak valid.";
+                    continue;
+                }
+                if ($nfc !== '' && !preg_match('/^[A-Fa-f0-9]{8,20}$/', $nfc)) {
+                    $errors[] = "Baris $rowNumber: nomor NFC tidak valid (harus hex 8-20 karakter).";
+                    continue;
+                }
+                if (!preg_match('/^[0-9]{1,10}$/', $saldoRaw)) {
+                    $errors[] = "Baris $rowNumber: saldo awal bukan angka yang valid.";
+                    continue;
+                }
+                $saldo = (int) $saldoRaw;
+                if ($saldo < 0 || $saldo > 10000000) {
+                    $errors[] = "Baris $rowNumber: saldo awal di luar batas wajar (0 - 10.000.000).";
+                    continue;
+                }
+                // NFC unik: kalau sudah dipakai siswa lain (NIS beda), tolak baris ini
+                if ($nfc !== '') {
+                    $nfcOwner = Student::where('nfc_card_id', $nfc)->where('nis', '!=', $nis)->first();
+                    if ($nfcOwner) {
+                        $errors[] = "Baris $rowNumber: nomor NFC sudah dipakai siswa lain (NIS {$nfcOwner->nis}).";
+                        continue;
+                    }
+                }
 
                 // 1. Cari atau Bikin Kelas Otomatis
                 $classId = null;
                 if ($namaKelas) {
-                    $kelas = SchoolClass::firstOrCreate(['name' => $namaKelas]);
+                    $kelas = SchoolClass::firstOrCreate(['name' => mb_substr($namaKelas, 0, 100)]);
                     $classId = $kelas->id;
                 }
 
@@ -200,23 +257,49 @@ class StudentController extends Controller
                 $student->class_id = $classId;
                 $student->nfc_card_id = $nfc ?: null;
                 
-                // Kalau ini siswa baru, set saldo awal. Kalau siswa lama, biarin saldo aslinya gak berubah.
+                // Kalau ini siswa baru, set saldo awal (audit trail ditulis setelah save).
+                $isNewWithSaldo = false;
                 if (!$student->exists) {
                     $student->wallet_balance = $saldo;
+                    if ($saldo > 0) {
+                        $isNewWithSaldo = true;
+                    }
                 }
                 
                 $student->save();
+
+                // SEC (MEDIUM-2): AUDIT TRAIL saldo awal di WalletLog (setelah save,
+                // karena student_id adalah FK yang wajib mengarah ke siswa yang sudah ada).
+                if ($isNewWithSaldo) {
+                    WalletLog::create([
+                        'student_id' => $student->id,
+                        'type' => 'topup',
+                        'amount' => $saldo,
+                        'last_balance' => 0,
+                        'new_balance' => $saldo,
+                        'description' => 'Saldo awal via import CSV (NIS: ' . $nis . ') oleh user ID ' . (auth()->id() ?? 'system'),
+                    ]);
+                }
+
                 $countSuccess++;
             }
             fclose($handle);
             DB::commit(); // Simpan permanen ke database
 
-            return back()->with('success', "Import Selesai! $countSuccess Data Siswa Berhasil Diproses.");
+            $message = "Import Selesai! $countSuccess Data Siswa Berhasil Diproses, $countSkipped baris dilewati.";
+            if (!empty($errors)) {
+                $message .= ' Baris bermasalah: ' . implode(' | ', array_slice($errors, 0, 5));
+                if (count($errors) > 5) $message .= ' (+' . (count($errors) - 5) . ' lainnya)';
+            }
+
+            return back()->with('success', $message);
             
         } catch (\Exception $e) {
             DB::rollBack(); // Cancel semua perubahan kalau error
             fclose($handle);
-            return back()->with('error', "Gagal Import Data! Pastikan format CSV benar. Error Sistem: " . $e->getMessage());
+            // SEC (HIGH-2): pesan exception mentah tidak dibocorkan ke klien
+            \Illuminate\Support\Facades\Log::error('Import CSV gagal: ' . $e->getMessage());
+            return back()->with('error', 'Gagal Import Data! Pastikan format CSV benar. Detail error dicatat di log server.');
         }
     }
 }

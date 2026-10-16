@@ -11,6 +11,14 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // SEC/BUGFIX (MEDIUM-3): tabel wallet_logs SUDAH dibuat oleh migration
+        // 2026_01_18_085301_create_kantin_system_tables.php. create() mentah di sini
+        // bikin migrate:fresh gagal ("table wallet_logs already exists").
+        // Buat tabel hanya jika belum ada supaya migrate:fresh sukses di DB bersih.
+        if (Schema::hasTable('wallet_logs')) {
+            return;
+        }
+
         Schema::create('wallet_logs', function (Blueprint $table) {
             $table->id();
             

@@ -15,29 +15,34 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // 1. BUAT USERS (AKTOR)
+        // SEC (mass assignment): `role` tidak ada di User::$fillable, jadi
+        // role harus di-set eksplisit (bukan lewat array create).
         $admin = User::create([
             'name' => 'Admin Kantin',
             'email' => 'admin@sekolah.com',
-            'role' => 'admin',
             'password' => Hash::make('password'),
             'phone' => '08111111111',
         ]);
+        $admin->role = 'admin';
+        $admin->save();
 
         $cashier = User::create([
             'name' => 'Mbak Kasir',
             'email' => 'kasir@sekolah.com',
-            'role' => 'cashier',
             'password' => Hash::make('password'),
             'phone' => '08222222222',
         ]);
+        $cashier->role = 'cashier';
+        $cashier->save();
 
         $parent = User::create([
             'name' => 'Pak Budi (Ortu)',
             'email' => 'ortu@rumah.com',
-            'role' => 'parent',
             'password' => Hash::make('password'),
             'phone' => '08333333333',
         ]);
+        $parent->role = 'parent';
+        $parent->save();
 
         // 2. BUAT KELAS & LIMIT (TIERED LIMIT)
         $kelas1 = SchoolClass::create([
@@ -53,25 +58,29 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // 3. BUAT SISWA
-        Student::create([
+        // SEC (mass assignment): `wallet_balance` & `status` tidak lagi
+        // mass-assignable di model Student, jadi di-set eksplisit.
+        $budi = Student::create([
             'user_id' => $parent->id, // Anaknya Pak Budi
             'class_id' => $kelas1->id,
             'name' => 'Budi Kecil',
             'nis' => '1001',
             'nfc_card_id' => 'CARD001', // Simulasi Kartu A
-            'wallet_balance' => 50000, // Saldo Awal Cukup
-            'status' => 'active',
         ]);
+        $budi->wallet_balance = 50000; // Saldo Awal Cukup
+        $budi->status = 'active';
+        $budi->save();
 
-        Student::create([
+        $siti = Student::create([
             'user_id' => $parent->id,
             'class_id' => $kelas6->id,
             'name' => 'Siti Senior',
             'nis' => '6001',
             'nfc_card_id' => 'CARD002', // Simulasi Kartu B
-            'wallet_balance' => 5000, // Saldo Mepet (Buat test Gagal Bayar)
-            'status' => 'active',
         ]);
+        $siti->wallet_balance = 5000; // Saldo Mepet (Buat test Gagal Bayar)
+        $siti->status = 'active';
+        $siti->save();
 
         // 4. BUAT SUPPLIER & PRODUK
         $supplier1 = Supplier::create([

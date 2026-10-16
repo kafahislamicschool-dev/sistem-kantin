@@ -20,16 +20,21 @@ class UserController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:4', // Password minimal 4 karakter aja biar kasir gampang ingat
+            'password' => 'required|string|min:8', // SEC (LOW-2): password minimal 8 karakter
             'role' => 'required|in:admin,cashier',
         ]);
 
-        User::create([
+        $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password), // Password wajib di-hash / dienkripsi
-            'role' => $request->role,
         ]);
+
+        // SEC (mass assignment): `role` tidak ada di User::$fillable, jadi
+        // di-set eksplisit supaya user biasa tidak bisa menaikkan diri
+        // sendiri jadi admin lewat request mentah.
+        $user->role = $request->role;
+        $user->save();
 
         return back()->with('success', 'Akun Pengguna Baru Berhasil Dibuat!');
     }
@@ -49,6 +54,8 @@ class UserController extends Controller
 
         // Kalau kolom password diisi, berarti dia mau ganti password
         if ($request->filled('password')) {
+            // SEC (LOW-2): validasi panjang minimal juga di jalankan saat update
+            $request->validate(['password' => 'string|min:8']);
             $user->password = Hash::make($request->password);
         }
 

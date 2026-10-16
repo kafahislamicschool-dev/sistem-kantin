@@ -8,6 +8,7 @@ use App\Models\TransactionItem;
 use App\Models\Product;
 use App\Models\Student;
 use App\Models\Topup;
+use App\Support\ReportMath;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -43,18 +44,20 @@ class DashboardController extends Controller
         $schoolProfitFromConsignment = 0;
 
         foreach ($todayItems as $item) {
+            // Semua angka baris dihitung lewat ReportMath supaya dashboard
+            // memakai definisi omset/modal yang sama dengan laporan laba dan
+            // laporan supplier (snapshot harga modal, bukan harga master).
+            $itemTotal = ReportMath::lineTotal($item);
+            $itemCapital = ReportMath::lineCapital($item);
+
             if ($item->product->type === 'consignment') {
-                $itemTotal = $item->qty * $item->price_at_transaction;
-                $supplierCut = $item->qty * $item->product->price_capital;
-                $schoolCut = $itemTotal - $supplierCut;
+                $supplierCut = ReportMath::supplierCut($item);
+                $schoolCut = ReportMath::money($itemTotal - $supplierCut);
 
                 $consignmentSales += $itemTotal;
                 $totalToSupplier += $supplierCut;
                 $schoolProfitFromConsignment += $schoolCut;
             } else {
-                $itemTotal = $item->qty * $item->price_at_transaction;
-                $itemCapital = $item->qty * $item->product->price_capital;
-
                 $schoolOwnProductSales += $itemTotal;
                 $schoolOwnProductCapital += $itemCapital;
             }

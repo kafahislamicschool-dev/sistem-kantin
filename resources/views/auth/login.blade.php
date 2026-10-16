@@ -1,5 +1,7 @@
 <x-guest-layout>
+    @if(config('kantin.recaptcha.site_key'))
     <script src="https://www.google.com/recaptcha/enterprise.js" async defer></script>
+    @endif
     
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
@@ -35,10 +37,12 @@
             <x-input-error :messages="$errors->get('password')" class="mt-2 text-rose-500 text-xs font-bold" />
         </div>
 
+        @if(config('kantin.recaptcha.site_key'))
         <div class="mb-2 mt-4 flex flex-col items-center">
-            <div class="g-recaptcha" data-sitekey="{{ env('RECAPTCHA_SITE_KEY') }}"></div>
+            <div class="g-recaptcha" data-sitekey="{{ config('kantin.recaptcha.site_key') }}"></div>
             <x-input-error :messages="$errors->get('g-recaptcha-response')" class="mt-2 text-rose-500 text-[11px] font-black uppercase tracking-widest text-center" />
         </div>
+        @endif
 
         <div class="pt-2">
             <button type="submit" class="w-full flex items-center justify-center gap-2 bg-[#1A9BD5] hover:bg-blue-600 text-white font-black py-4 px-4 rounded-2xl shadow-md shadow-blue-500/30 transition-all duration-300 hover:shadow-lg hover:shadow-blue-500/40 hover:-translate-y-0.5 tracking-widest text-sm uppercase">

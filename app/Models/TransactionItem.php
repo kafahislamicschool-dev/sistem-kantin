@@ -12,7 +12,22 @@ class TransactionItem extends Model
     // Sesuai migrasi lo, tabelnya adalah 'transaction_items'
     protected $table = 'transaction_items';
 
-    protected $guarded = ['id'];
+    /**
+     * SEC (mass assignment): kolom finansial (`capital_at_transaction`,
+     * `price_at_transaction`, `subtotal`) hanya boleh diisi oleh kode
+     * internal yang sudah tervalidasi (TransactionService/PosController),
+     * bukan dari request mentah.
+     */
+    protected $fillable = [
+        'transaction_id',
+        'product_id',
+        'qty',
+        'price_at_transaction',
+        'capital_at_transaction',
+        'subtotal',
+        'supplier_cut',
+        'school_profit',
+    ];
 
     /**
      * Relasi Balik ke Transaksi

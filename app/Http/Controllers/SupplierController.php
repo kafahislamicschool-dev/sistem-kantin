@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Supplier;
 use App\Models\TransactionItem;
+use App\Support\ReportMath;
 use Illuminate\Http\Request;
 
 class SupplierController extends Controller
@@ -14,7 +15,8 @@ class SupplierController extends Controller
 
         $suppliers->getCollection()->transform(function($supplier) {
             
-            $unsettledItems = \App\Models\TransactionItem::whereHas('product', function($q) use ($supplier) {
+            $unsettledItems = \App\Models\TransactionItem::with('product')
+                ->whereHas('product', function($q) use ($supplier) {
                 $q->where('supplier_id', $supplier->id)->where('type', 'consignment');
             })
             ->whereHas('transaction', function($q) {
@@ -25,11 +27,13 @@ class SupplierController extends Controller
 
             $totalUtang = 0;
             
-            // 🔥 RUMUS BARU (ANTI-PUSING)
+            // Rumus setoran supplier = qty x SNAPSHOT harga modal saat transaksi
+            // (ReportMath::supplierCut). Sebelumnya di sini dipakai
+            // `product->price_capital` yang bisa berubah kapan saja, sehingga
+            // utang supplier dari satu transaksi lama ikut berubah saat harga
+            // master produk diedit dan angkanya beda dari laporan laba.
             foreach($unsettledItems as $item) {
-                // Jatah supplier = Jumlah Barang Laku x Harga Modal
-                $supplierCut = $item->qty * $item->product->price_capital;
-                $totalUtang += $supplierCut;
+                $totalUtang += ReportMath::supplierCut($item);
             }
 
             $supplier->total_unpaid = $totalUtang;

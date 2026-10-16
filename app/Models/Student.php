@@ -8,7 +8,26 @@ use Illuminate\Database\Eloquent\Model;
 class Student extends Model
 {
     use HasFactory;
-    protected $guarded = ['id'];
+
+    /**
+     * Kolom yang boleh diisi lewat mass assignment.
+     *
+     * SEC (mass assignment): `wallet_balance` dan `status` SENGAJA tidak
+     * dimasukkan ke sini. Saldo hanya boleh berubah lewat alur yang sudah
+     * tervalidasi (POS, top-up, import) memakai assignment eksplisit +
+     * audit trail WalletLog, bukan lewat input request mentah.
+     * Gunakan `$student->wallet_balance = ...; $student->save();`
+     * atau `forceFill()` di kode internal tepercaya.
+     */
+    protected $fillable = [
+        'user_id',
+        'class_id',
+        'name',
+        'nis',
+        'nfc_card_id',
+        'phone',
+        'email',
+    ];
 
     // Relasi ke Orang Tua
     public function parent()

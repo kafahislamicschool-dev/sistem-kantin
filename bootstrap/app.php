@@ -12,8 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // 🔥 TAMBAHIN SATPAM PENGECEK INSTALLASI DI SINI
-        $middleware->append(\App\Http\Middleware\CheckInstallation::class);
+        //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

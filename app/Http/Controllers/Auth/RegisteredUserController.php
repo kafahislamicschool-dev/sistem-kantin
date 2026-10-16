@@ -41,6 +41,13 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
+        // SEC (mass assignment / privilege escalation): registrasi publik
+        // HANYA boleh menghasilkan role 'parent'. `role` juga sudah
+        // dibuang dari User::$fillable, jadi walau request mengirim
+        // `role=admin`, field itu diabaikan.
+        $user->role = 'parent';
+        $user->save();
+
         event(new Registered($user));
 
         Auth::login($user);

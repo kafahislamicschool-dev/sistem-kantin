@@ -49,8 +49,8 @@
                             <tr>
                                 <td class="py-3 text-gray-800">{{ $item->product->name }}</td>
                                 <td class="py-3 text-center text-gray-600">{{ $item->qty }}</td>
-                                <td class="py-3 text-right text-gray-600">Rp {{ number_format($item->price_at_transaction, 0, ',', '.') }}</td>
-                                <td class="py-3 text-right font-bold text-gray-800">Rp {{ number_format($item->qty * $item->price_at_transaction, 0, ',', '.') }}</td>
+                                <td class="py-3 text-right text-gray-600">Rp {{ number_format(\App\Support\ReportMath::unitPrice($item), 0, ',', '.') }}</td>
+                                <td class="py-3 text-right font-bold text-gray-800">Rp {{ number_format(\App\Support\ReportMath::lineTotal($item), 0, ',', '.') }}</td>
                             </tr>
                             @endforeach
                         </tbody>

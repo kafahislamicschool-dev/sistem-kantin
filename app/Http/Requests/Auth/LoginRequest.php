@@ -27,18 +27,20 @@ class LoginRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
-            
-            // 🔥 SENSOR ANTI-BOT (RECAPTCHA)
-            'g-recaptcha-response' => ['required', function ($attribute, $value, $fail) {
-                
+        ];
+
+        // SEC: reCAPTCHA hanya diwajibkan bila RECAPTCHA_SECRET_KEY dikonfigurasi.
+        // Tanpa key, login berjalan seperti normal (flow bisnis tidak berubah);
+        // begitu key diisi, centangan wajib dan gagal tertutup bila verifikasi Google gagal.
+        if (config('kantin.recaptcha.secret_key')) {
+            $rules['g-recaptcha-response'] = ['required', function ($attribute, $value, $fail) {
                 // Tembak API Google buat ngecek keaslian centangan user
-                // (Baris di bawah ini adalah Mantra Gaib buat ngilangin error merah Intelephense di VS Code)
                 /** @var \Illuminate\Http\Client\Response $response */
                 $response = Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
-                    'secret' => env('RECAPTCHA_SECRET_KEY'),
+                    'secret' => config('kantin.recaptcha.secret_key'),
                     'response' => $value,
                     'remoteip' => request()->ip()
                 ]);
@@ -47,8 +49,10 @@ class LoginRequest extends FormRequest
                 if (!$response->json('success')) {
                     $fail('Sistem mendeteksi aktivitas mencurigakan. Coba centang ulang!');
                 }
-            }],
-        ];
+            }];
+        }
+
+        return $rules;
     }
 
     /**

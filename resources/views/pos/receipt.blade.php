@@ -16,7 +16,7 @@
     <hr>
     @foreach($transaction->items as $item)
         {{ $item->qty }}x {{ $item->product->name }} <br>
-        @ {{ number_format($item->price_at_transaction) }} = {{ number_format($item->qty * $item->price_at_transaction) }}<br>
+        @ {{ number_format(\App\Support\ReportMath::unitPrice($item)) }} = {{ number_format(\App\Support\ReportMath::lineTotal($item)) }}<br>
     @endforeach
     <hr>
     <strong>TOTAL: Rp {{ number_format($transaction->total_amount) }}</strong><br>
