@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use App\Models\Integration;
 use App\Models\Student;
 use App\Models\SchoolClass;
@@ -99,7 +100,10 @@ class IntegrationController extends Controller
             return back()->with('success', "SYNC SELESAI! ✅ Masuk: $countNew, Update: $countUpdated.");
 
         } catch (\Exception $e) {
-            return back()->with('error', 'Terjadi Kesalahan: ' . $e->getMessage());
+            // SEC (Tio, 2026-10-17 / MEDIUM-3): detail exception cukup di log,
+            // tidak dikirim ke browser (bisa bocor URL endpoint integrasi / kredensial).
+            Log::error('IntegrationController::sync gagal: ' . $e->getMessage());
+            return back()->with('error', 'Sinkronisasi gagal. Silakan coba lagi atau hubungi administrator.');
         }
     }
 }

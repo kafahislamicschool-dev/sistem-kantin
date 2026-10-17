@@ -143,20 +143,30 @@ class StudentController extends Controller
             if ($e->getCode() == "23000") {
                 return redirect()->route('students.index')->with('error', 'GAGAL MENGHAPUS! Siswa ini sudah memiliki riwayat transaksi/jajan. Cukup hapus nomor NFC-nya jika sudah lulus.');
             }
-            return redirect()->route('students.index')->with('error', 'Terjadi kesalahan sistem: ' . $e->getMessage());
+            // SEC (Tio, 2026-10-17 / MEDIUM-3): jangan bocorkan getMessage() ke browser.
+            Log::error('StudentController::destroy gagal: ' . $e->getMessage(), ['student_id' => $student->id ?? null]);
+            return redirect()->route('students.index')->with('error', 'Terjadi kesalahan sistem. Silakan coba lagi atau hubungi administrator.');
         }
     }
 
     // 7. TOP UP MANUAL
     public function topUp(Request $request, Student $student)
     {
-        $request->validate(['amount' => 'required|numeric|min:1000']);
+        // SEC (Tio, 2026-10-17): tambah batas atas nominal (anti input ganda /
+        // overflow float dari UI yang rusak atau request langsung) + normalisasi
+        // angka. Flow bisnis tidak berubah: min 1000 tetap, nilai valid tetap lolos.
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:1000', 'max:10000000'],
+        ]);
+        $amount = round((float) $validated['amount'], 2);
 
-        DB::transaction(function () use ($request, $student) {
-            $amount = $request->amount;
-            $oldBalance = $student->wallet_balance;
+        // SEC (Tio): baris siswa DIKUNCI (lockForUpdate) agar dua topup paralel
+        // tidak saling menimpa saldo (lost update) — sama dengan pola POS/TopupService.
+        DB::transaction(function () use ($amount, $student) {
+            $student = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
+            $oldBalance = (float) $student->wallet_balance;
 
-            $student->wallet_balance += $amount;
+            $student->wallet_balance = $oldBalance + $amount;
             $student->save();
 
             WalletLog::create([
@@ -169,7 +179,7 @@ class StudentController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Top Up Sebesar Rp ' . number_format($request->amount, 0, ',', '.') . ' Berhasil!');
+        return back()->with('success', 'Top Up Sebesar Rp ' . number_format($amount, 0, ',', '.') . ' Berhasil!');
     }
     
     // 🔥 8. FUNGSI DOWNLOAD TEMPLATE EXCEL (CSV)

@@ -29,13 +29,29 @@ class TopupApiController extends Controller
     {
         $request->validate([
             'student_id' => 'required|exists:students,id',
-            'amount' => 'required|numeric|min:10000', // Minimal topup 10rb
+            'amount' => 'required|numeric|min:10000|max:10000000', // SEC (Tio): batas atas anti overflow
         ]);
 
         $student = Student::find($request->student_id);
 
-        // Bikin Order ID unik
-        $orderId = 'TOPUP-' . $student->id . '-' . time();
+        // SEC (Tio, 2026-10-17): OWNERSHIP WAJIB — token Sanctum hanya boleh
+        // membuat topup untuk anaknya sendiri (students.user_id) atau dirinya
+        // (parent_id). Tanpa ini, token ortu A dapat men-topup saldo siswa B
+        // (request forgery antar akun).
+        $user = $request->user();
+        $ownsStudent = (int) optional($student)->user_id === (int) $user->id;
+        $isSelfParent = (string) optional($student)->parent_id === (string) $user->id
+            || (int) optional($student)->parent_id === (int) $user->id;
+        if (! $ownsStudent && ! $isSelfParent) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Siswa tidak ditemukan atau bukan anak Anda.'
+            ], 403);
+        }
+
+        // SEC (Tio): order_id memakai random token, bukan timestamp yang bisa
+        // ditebak (order enumeration via Midtrans dashboard/cek status).
+        $orderId = 'TOPUP-' . $student->id . '-' . strtoupper(\Illuminate\Support\Str::random(20));
 
         // Kirim data ke Midtrans
         $params = [
@@ -108,6 +124,20 @@ class TopupApiController extends Controller
         if (!$topup) {
             Log::warning('Midtrans callback untuk order_id tidak dikenal.', ['order_id' => $data['order_id']]);
             return response()->json(['message' => 'Callback rejected: unknown order'], 404);
+        }
+
+        // SEC (Tio, 2026-10-17): payload Midtrans dipercaya untuk id transaksi
+        // & student_id-nya TIDAK boleh dipercaya mentah — jika payload mengaku
+        // student_id milik orang lain, TOLAK (defense in depth setelah signature
+        // valid; mencegah kredit ke siswa salah bila ada bug penugasan order_id).
+        $payloadStudentId = $request->input('student_id');
+        if ($payloadStudentId !== null && (int) $payloadStudentId !== (int) $topup->student_id) {
+            Log::warning('Midtrans callback student_id MISMATCH.', [
+                'order_id' => $topup->order_id,
+                'payload_student' => $payloadStudentId,
+                'db_student' => $topup->student_id,
+            ]);
+            return response()->json(['message' => 'Callback rejected: student mismatch'], 400);
         }
 
         // SEC (CRITICAL-2): nominal payload WAJIB sama dengan record di DB
@@ -187,11 +217,28 @@ class TopupApiController extends Controller
     }
 
     // 3. FUNGSI CEK STATUS (Dipanggil Aplikasi Android untuk verifikasi akhir setelah bayar)
-    public function checkStatus($order_id)
+    // SEC (Tio, 2026-10-17 / MEDIUM-6 audit lama): OWNERSHIP WAJIB — token Sanctum
+    // hanya boleh melihat status topup milik dirinya (parent_id) atau anaknya
+    // (siswa yang tertaut ke akun ortu ini). Sebelumnya order_id bisa ditebak
+    // (TOPUP-{student_id}-{timestamp}) dan nominal/status terbaca orang lain.
+    public function checkStatus(Request $request, $order_id)
     {
         $topup = Topup::where('order_id', $order_id)->first();
 
         if (!$topup) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data transaksi tidak ditemukan.'
+            ], 404);
+        }
+
+        $user = $request->user();
+        $isOwner = (int) $topup->parent_id === (int) $user->id;
+        $isOwnChild = $topup->student
+            && (int) optional($topup->student)->user_id === (int) $user->id;
+
+        if (! $isOwner && ! $isOwnChild) {
+            // Respons sama dengan 404 di atas (anti enumerasi order_id).
             return response()->json([
                 'status' => 'error',
                 'message' => 'Data transaksi tidak ditemukan.'

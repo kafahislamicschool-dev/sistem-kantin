@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class ProductController extends Controller
 {
@@ -121,7 +122,10 @@ class ProductController extends Controller
             }
             
             // Kalau ada error database lain
-            return redirect()->route('products.index')->with('error', 'Terjadi kesalahan sistem: ' . $e->getMessage());
+            // SEC (Tio, 2026-10-17 / MEDIUM-3): pesan exception tidak boleh
+            // sampai ke browser (bocor skema DB / path server). Detail cukup di log.
+            Log::error('ProductController::destroy gagal: ' . $e->getMessage(), ['product_id' => $product->id ?? null]);
+            return redirect()->route('products.index')->with('error', 'Terjadi kesalahan sistem. Silakan coba lagi atau hubungi administrator.');
         }
     }
 }

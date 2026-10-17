@@ -70,17 +70,27 @@ class TopupController extends Controller
 
         $columns = ['Tanggal TopUp', 'Order ID', 'Nama Siswa', 'Nominal (Rp)', 'Status'];
 
-        $callback = function() use($topups, $columns) {
+        // SEC (Tio, 2026-10-17): CSV injection defense — nilai yang diawali
+        // karakter formula (=, +, -, @) diprefix dengan apostrof agar tidak
+        // dieksekusi sebagai formula oleh Excel/LibreOffice saat dibuka.
+        $safe = function ($value) {
+            $v = (string) $value;
+            return (str_starts_with($v, '=') || str_starts_with($v, '+')
+                || str_starts_with($v, '-') || str_starts_with($v, '@')
+                || str_starts_with($v, "\t")) ? "'" . $v : $v;
+        };
+
+        $callback = function() use($topups, $columns, $safe) {
             $file = fopen('php://output', 'w');
             fputcsv($file, $columns); // Tulis Header
             
             foreach ($topups as $t) {
                 // Tulis per baris
                 fputcsv($file, [
-                    $t->created_at->format('d/m/Y H:i'),
-                    $t->order_id,
-                    $t->student->name ?? 'Siswa Telah Dihapus',
-                    $t->amount,
+                    $safe($t->created_at->format('d/m/Y H:i')),
+                    $safe($t->order_id),
+                    $safe($t->student->name ?? 'Siswa Telah Dihapus'),
+                    $safe($t->amount),
                     strtoupper($t->status)
                 ]);
             }

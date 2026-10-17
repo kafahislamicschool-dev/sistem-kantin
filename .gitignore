@@ -1,6 +1,11 @@
 *.log
 .DS_Store
 .env
+.env.bak.*
+.env.backup
+.env.production
+ADMIN-CREDENTIALS.txt
+*.credentials.txt
 .env.backup
 .env.production
 .phpactor.json
