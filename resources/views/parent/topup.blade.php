@@ -49,8 +49,11 @@
                    :class="method === 'pending_manual' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
                 <input type="radio" name="method" value="pending_manual" x-model="method" class="text-[#1A9BD5] focus:ring-0">
                 <span class="min-w-0">
-                    <span class="block font-bold text-gray-900 text-sm">Topup Manual (Kasir/Admin)</span>
-                    <span class="block text-xs text-gray-400 font-medium">Ajukan permintaan, lalu bayar tunai ke kasir.</span>
+                    <div class="flex items-center gap-2">
+                        <span class="block font-bold text-gray-900 text-sm">Topup Manual (Transfer / Kasir)</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Maks. 2x / 24 Jam</span>
+                    </div>
+                    <span class="block text-xs text-gray-400 font-medium">Ajukan permintaan transfer, kirim bukti ke WA admin (maks 2x per hari).</span>
                 </span>
             </label>
 

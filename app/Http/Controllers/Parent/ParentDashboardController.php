@@ -121,6 +121,19 @@ class ParentDashboardController extends Controller
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
         ]);
 
+        // LIMIT SPAM TOPUP MANUAL: Maksimal 2x pengajuan per 24 jam per siswa/akun ortu
+        if ($validated['method'] === 'pending_manual') {
+            $recentManualCount = Topup::where('student_id', $student->id)
+                ->where('parent_id', $request->user()->id)
+                ->where('payment_method', 'pending_manual')
+                ->where('created_at', '>=', now()->subHours(24))
+                ->count();
+
+            if ($recentManualCount >= 2) {
+                return back()->with('error', 'Batas pengajuan tercapai. Pengajuan top-up manual dibatasi maksimal 2x dalam 24 jam untuk mencegah spam.');
+            }
+        }
+
         // FAIL-CLOSED: pembayaran online belum tersedia bila key Midtrans kosong.
         if ($validated['method'] === 'midtrans' && ! $this->onlinePaymentAvailable()) {
             return back()->with('error', 'Pembayaran online belum tersedia. Silakan gunakan topup manual (tunai ke kasir) atau hubungi admin.');
