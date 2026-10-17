@@ -25,6 +25,26 @@
 
     <div class="py-8 bg-gray-50 min-h-screen">
         <div class="w-full px-4 sm:px-6 lg:px-8 max-w-full">
+
+            {{-- FLASH: hasil keputusan topup manual (setujui / tolak) --}}
+            @if(session('success'))
+                <div class="mb-6 flex items-start gap-2 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-bold">
+                    <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    <span>{{ session('success') }}</span>
+                </div>
+            @endif
+            @if(session('error'))
+                <div class="mb-6 flex items-start gap-2 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">
+                    <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <span>{{ session('error') }}</span>
+                </div>
+            @endif
+            @error('topup')
+                <div class="mb-6 flex items-start gap-2 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">
+                    <svg class="w-5 h-5 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <span>{{ $message }}</span>
+                </div>
+            @enderror
             
             <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 mb-6 opacity-0 animate-fade-in-up" style="animation-delay: 0.1s;">
                 <form method="GET" action="{{ route('topups.index') }}" class="flex flex-col xl:flex-row items-end gap-5">
@@ -116,6 +136,7 @@
                                 <th class="px-8 py-5 text-left text-xs font-black text-gray-400 uppercase tracking-widest">Siswa Penerima</th>
                                 <th class="px-8 py-5 text-right text-xs font-black text-gray-400 uppercase tracking-widest">Nominal Masuk</th>
                                 <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Status Tagihan</th>
+                                <th class="px-8 py-5 text-center text-xs font-black text-gray-400 uppercase tracking-widest">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-50">
@@ -158,11 +179,41 @@
                                                 Gagal
                                             </span>
                                         @endif
+                                        @if($topup->payment_method === 'pending_manual')
+                                            <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Manual</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-8 py-5 whitespace-nowrap text-center">
+                                        @if($topup->status === 'pending')
+                                            {{-- CSRF: form POST, hanya admin (middleware IsAdmin). --}}
+                                            <div class="inline-flex items-center gap-2">
+                                                <form id="form-approve-{{ $topup->id }}" method="POST" action="{{ route('topups.approve', $topup) }}">
+                                                    @csrf
+                                                    <button type="button"
+                                                            onclick="confirmApprove('{{ $topup->id }}', '{{ $topup->order_id }}', '{{ number_format((float) $topup->amount, 0, ',', '.') }}', '{{ addslashes($topup->student->name ?? 'Siswa') }}')"
+                                                            class="px-3.5 py-1.5 rounded-xl bg-[#1A9BD5] hover:bg-[#1585b8] text-white text-[11px] font-black uppercase tracking-wider shadow-sm hover:shadow active:scale-95 transition flex items-center gap-1.5">
+                                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                                                        Setujui
+                                                    </button>
+                                                </form>
+                                                <form id="form-reject-{{ $topup->id }}" method="POST" action="{{ route('topups.reject', $topup) }}">
+                                                    @csrf
+                                                    <button type="button"
+                                                            onclick="confirmReject('{{ $topup->id }}', '{{ $topup->order_id }}')"
+                                                            class="px-3.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-[11px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition flex items-center gap-1.5">
+                                                        <svg class="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                        Tolak
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        @else
+                                            <span class="text-[11px] font-bold text-gray-300">—</span>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="px-8 py-20 text-center">
+                                    <td colspan="5" class="px-8 py-20 text-center">
                                         <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-50 mb-4">
                                             <svg class="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" /></svg>
                                         </div>
@@ -183,4 +234,96 @@
 
         </div>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        function confirmApprove(id, orderId, amount, studentName) {
+            Swal.fire({
+                title: 'Setujui Topup Saldo?',
+                html: `Setujui pengajuan <b>${orderId}</b> sebesar <b>Rp ${amount}</b> untuk <b>${studentName}</b>?<br><span class="text-xs text-gray-500 mt-2 block">Saldo dompet siswa akan langsung bertambah.</span>`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#1A9BD5',
+                cancelButtonColor: '#9ca3af',
+                confirmButtonText: 'Ya, Setujui',
+                cancelButtonText: 'Batal',
+                reverseButtons: true,
+                customClass: {
+                    popup: 'rounded-3xl shadow-xl border border-gray-100 p-6',
+                    confirmButton: 'rounded-xl px-5 py-2.5 font-bold text-sm text-white shadow-md',
+                    cancelButton: 'rounded-xl px-5 py-2.5 font-bold text-sm text-gray-700'
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({
+                        title: 'Memproses...',
+                        text: 'Sedang menambahkan saldo siswa',
+                        allowOutsideClick: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                    document.getElementById('form-approve-' + id).submit();
+                }
+            });
+        }
+
+        function confirmReject(id, orderId) {
+            Swal.fire({
+                title: 'Tolak Pengajuan Topup?',
+                html: `Tolak pengajuan topup <b>${orderId}</b>?<br><span class="text-xs text-rose-500 mt-2 block">Status akan ditandai gagal dan saldo siswa tidak bertambah.</span>`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#1A9BD5',
+                cancelButtonColor: '#9ca3af',
+                confirmButtonText: 'Ya, Tolak',
+                cancelButtonText: 'Batal',
+                reverseButtons: true,
+                customClass: {
+                    popup: 'rounded-3xl shadow-xl border border-gray-100 p-6',
+                    confirmButton: 'rounded-xl px-5 py-2.5 font-bold text-sm text-white shadow-md',
+                    cancelButton: 'rounded-xl px-5 py-2.5 font-bold text-sm text-gray-700'
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({
+                        title: 'Memproses...',
+                        text: 'Sedang menolak pengajuan',
+                        allowOutsideClick: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                    document.getElementById('form-reject-' + id).submit();
+                }
+            });
+        }
+
+        @if(session('success'))
+            Swal.fire({
+                icon: 'success',
+                title: 'Berhasil!',
+                text: "{{ session('success') }}",
+                timer: 3500,
+                showConfirmButton: false,
+                toast: true,
+                position: 'top-end',
+                customClass: {
+                    popup: 'rounded-2xl shadow-lg border border-gray-100'
+                }
+            });
+        @endif
+
+        @if(session('error'))
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal!',
+                text: "{{ session('error') }}",
+                confirmButtonColor: '#1A9BD5',
+                customClass: {
+                    popup: 'rounded-3xl shadow-xl border border-gray-100'
+                }
+            });
+        @endif
+    </script>
 </x-app-layout>

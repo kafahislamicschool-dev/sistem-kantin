@@ -43,12 +43,27 @@ class StudentController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'date_of_birth' => 'nullable|date|before:today',
             'nis' => 'nullable|string|unique:students,nis',
             'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id',
+            // FASE 4: nomor HP dipakai Portal Orang Tua (4 digit terakhir).
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
             'class_id' => 'required|exists:classes,id',
             'user_id' => 'nullable|exists:users,id',
             'wallet_balance' => 'nullable|numeric|min:0',
+        ], [
+            'phone.regex' => 'Nomor HP hanya boleh berisi angka, spasi, +, -, atau tanda kurung.',
         ]);
+
+        // FASE 1: tanggal lahir kosong = null (bukan string kosong) agar
+        // validasi klaim Fase 2 bisa membedakan "belum diisi" vs "salah".
+        if (empty($validated['date_of_birth'])) {
+            $validated['date_of_birth'] = null;
+        }
+
+        // FASE 4: normalisasi nomor HP ke digit saja (08xxxxxxxxxx) agar
+        // 4 digit terakhir konsisten saat orang tua memasukkan kode.
+        $validated['phone'] = $this->normalizePhone($validated['phone'] ?? null);
 
         // SEC (mass assignment): `wallet_balance` sengaja TIDAK ada di
         // Student::$fillable, jadi ia tidak boleh ikut Student::create().
@@ -95,11 +110,22 @@ class StudentController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'date_of_birth' => 'nullable|date|before:today',
             'nis' => 'nullable|string|unique:students,nis,' . $student->id,
             'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id,' . $student->id,
+            // FASE 4: nomor HP dipakai Portal Orang Tua (4 digit terakhir).
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
             'class_id' => 'required|exists:classes,id',
             'user_id' => 'nullable|exists:users,id',
         ]);
+
+        // FASE 1: tanggal lahir kosong = null (bukan string kosong).
+        if (empty($validated['date_of_birth'])) {
+            $validated['date_of_birth'] = null;
+        }
+
+        // FASE 4: normalisasi nomor HP ke digit saja.
+        $validated['phone'] = $this->normalizePhone($validated['phone'] ?? null);
 
         $student->update($validated);
 
@@ -301,5 +327,28 @@ class StudentController extends Controller
             \Illuminate\Support\Facades\Log::error('Import CSV gagal: ' . $e->getMessage());
             return back()->with('error', 'Gagal Import Data! Pastikan format CSV benar. Detail error dicatat di log server.');
         }
+    }
+
+    /**
+     * FASE 4: normalisasi nomor HP ke digit saja (format 08xxxxxxxxxx).
+     * Portal Orang Tua membandingkan 4 digit terakhir, jadi format harus
+     * konsisten — kalau tidak, orang tua yang memasukkan angka dengan benar
+     * bisa tetap gagal masuk.
+     */
+    private function normalizePhone(?string $value): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        if (str_starts_with($digits, '62')) {
+            $digits = '0' . substr($digits, 2);
+        } elseif (str_starts_with($digits, '8')) {
+            $digits = '0' . $digits;
+        }
+
+        return $digits;
     }
 }

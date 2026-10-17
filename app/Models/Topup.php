@@ -16,12 +16,60 @@ class Topup extends Model
         'user_id',    // Opsional, kalau lu pake ini di fitur topup manual kemarin
         'amount',
         'order_id',
-        'status'
+        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'midtrans'
+        'status',
+        // Jejak audit keputusan admin (TOPUP MANUAL). Tidak diisi dari request
+        // user; hanya diisi oleh ManualTopupService di sisi server.
+        'reviewed_by',
+        'reviewed_at',
+        'review_note',
     ];
+
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'reviewed_at' => 'datetime',
+    ];
+
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_SUCCESS = 'success';
+    public const STATUS_FAILED = 'failed';
+
+    /** True bila pengajuan ini menunggu keputusan admin/kasir. */
+    public function isPending(): bool
+    {
+        return $this->status === self::STATUS_PENDING;
+    }
+
+    /**
+     * Pesan WhatsApp siap kirim (bukti transfer) untuk pengajuan manual.
+     * Dipakai oleh portal ortu (halaman sukses + riwayat).
+     */
+    public function whatsappMessage(): string
+    {
+        $nama = $this->student->name ?? 'Anak';
+        $nis = $this->student->nis ?? '-';
+        $nominal = number_format((float) $this->amount, 0, ',', '.');
+
+        return "Halo Admin Kantin, saya orang tua dari {$nama} (NIS: {$nis}).\n"
+            . "Saya baru saja mengajukan Top-up Saldo Manual sebesar Rp {$nominal} (Order ID: {$this->order_id}).\n"
+            . "Berikut saya lampirkan bukti transfernya. Mohon bantuannya untuk disetujui. Terima kasih!";
+    }
+
+    /** Link wa.me lengkap (nomor admin + pesan ter-encode). */
+    public function whatsappUrl(): string
+    {
+        return \App\Support\ManualTopup::whatsappUrl($this->whatsappMessage());
+    }
 
     public function student()
     {
         return $this->belongsTo(Student::class);
+    }
+
+    // PORTAL ORANG TUA (Fase 3): ortu yang mengajukan topup.
+    public function parentUser()
+    {
+        return $this->belongsTo(User::class, 'parent_id');
     }
     
     // Opsional, kalau ada relasi ke user/kasir

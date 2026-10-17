@@ -68,6 +68,17 @@
                                 </div>
                             </div>
 
+                            <div>
+                                <label class="block text-[11px] font-black text-gray-400 uppercase tracking-widest mb-3">Nomor WhatsApp Admin / Konfirmasi Top-Up</label>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none">
+                                        <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+                                    </div>
+                                    <input type="text" name="admin_whatsapp" value="{{ $setting->admin_whatsapp ?? '' }}" class="w-full rounded-2xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 py-4 pl-14 pr-5 font-bold text-base text-gray-800 transition-all shadow-sm bg-gray-50 focus:bg-white" placeholder="Contoh: 08123456789 atau 628123456789">
+                                </div>
+                                <p class="text-[11px] text-gray-400 mt-2 font-medium">Nomor ini yang akan dituju saat orang tua/siswa klik tombol konfirmasi WhatsApp pembayaran top-up manual.</p>
+                            </div>
+
                             <hr class="border-gray-100">
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">

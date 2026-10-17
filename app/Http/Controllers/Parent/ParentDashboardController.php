@@ -1,0 +1,314 @@
+<?php
+
+namespace App\Http\Controllers\Parent;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\ParentClaimRequest;
+use App\Models\Student;
+use App\Models\Topup;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * PORTAL ORANG TUA — FASE 3/4: Dashboard mobile-first.
+ *
+ * OWNERSHIP CHECK KETAT: setiap akses ke data anak WAJIB memverifikasi
+ * `student.user_id === auth()->id()`. `ensureOwns()` melakukannya dan
+ * abort(403) bila bukan milik ortu yang login.
+ *
+ * FASE 4: akun portal tidak punya email asli → profil tidak menawarkan
+ * ganti email. Ortu cukup mengisi nama tampilan (opsional).
+ */
+class ParentDashboardController extends Controller
+{
+    /** Dashboard utama: daftar anak + saldo ringkas. */
+    public function index(Request $request)
+    {
+        $user = $request->user();
+
+        // Anak-anak milik ortu ini. Ambil anak yang sedang dipilih (child_id),
+        // pastikan tetap milik ortu (kalau tidak, fallback ke anak pertama).
+        $children = Student::with('schoolClass')
+            ->where('user_id', $user->id)
+            ->orderBy('name')
+            ->get();
+
+        $selected = null;
+        if ($children->isNotEmpty()) {
+            $childId = $request->integer('child_id');
+            $selected = $children->firstWhere('id', $childId) ?? $children->first();
+        }
+
+        return view('parent.dashboard', [
+            'children' => $children,
+            'selected' => $selected,
+        ]);
+    }
+
+    // ---------------------------------------------------------------------
+    // SALDO (read-only)
+    // ---------------------------------------------------------------------
+
+    public function balance(Request $request, Student $student)
+    {
+        $this->ensureOwns($student);
+
+        $logs = $student->walletLogs()->limit(20)->get();
+
+        return view('parent.balance', compact('student', 'logs'));
+    }
+
+    // ---------------------------------------------------------------------
+    // STRUK / RIWAYAT JAJAN (read-only)
+    // ---------------------------------------------------------------------
+
+    public function transactions(Request $request, Student $student)
+    {
+        $this->ensureOwns($student);
+
+        $transactions = $student->transactions()
+            ->with('items.product')
+            ->where('status', 'success')
+            ->latest()
+            ->paginate(15);
+
+        return view('parent.transactions', compact('student', 'transactions'));
+    }
+
+    public function transactionDetail(Request $request, Student $student, int $transaction)
+    {
+        $this->ensureOwns($student);
+
+        // Ownership ganda: transaksi harus milik siswa ini (bukan cuma any student).
+        $trx = $student->transactions()
+            ->with('items.product')
+            ->whereKey($transaction)
+            ->firstOrFail();
+
+        return view('parent.transaction-detail', compact('student', 'trx'));
+    }
+
+    // ---------------------------------------------------------------------
+    // AJUKAN TOPUP
+    // ---------------------------------------------------------------------
+
+    public function showTopup(Request $request, Student $student)
+    {
+        $this->ensureOwns($student);
+
+        return view('parent.topup', [
+            'student' => $student,
+            'onlineAvailable' => $this->onlinePaymentAvailable(),
+            'min' => (int) config('kantin.parent_portal.topup_min', 10000),
+            'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
+        ]);
+    }
+
+    public function submitTopup(Request $request, Student $student)
+    {
+        $this->ensureOwns($student);
+
+        $min = (int) config('kantin.parent_portal.topup_min', 10000);
+        $max = (int) config('kantin.parent_portal.topup_max', 5000000);
+
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
+            'method' => ['required', 'in:pending_manual,midtrans'],
+        ], [
+            'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
+            'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
+        ]);
+
+        // FAIL-CLOSED: pembayaran online belum tersedia bila key Midtrans kosong.
+        if ($validated['method'] === 'midtrans' && ! $this->onlinePaymentAvailable()) {
+            return back()->with('error', 'Pembayaran online belum tersedia. Silakan gunakan topup manual (tunai ke kasir) atau hubungi admin.');
+        }
+
+        // Buat permintaan topup berstatus pending. Saldo TIDAK bertambah di sini;
+        // penambahan saldo hanya dilakukan admin/kasir saat approve (atau callback
+        // Midtrans bila key dikonfigurasi).
+        $orderId = 'PT-' . now()->format('YmdHis') . '-' . $student->id . '-' . strtoupper(\Str::random(6));
+
+        $topup = new Topup();
+        $topup->order_id = $orderId;
+        $topup->student_id = $student->id;
+        $topup->parent_id = $request->user()->id;
+        $topup->amount = (float) $validated['amount'];
+        $topup->payment_method = $validated['method'];
+        $topup->status = 'pending';
+        $topup->save();
+
+        // TOPUP MANUAL: ortu langsung diarahkan ke halaman konfirmasi yang
+        // menampilkan rincian pengajuan + nomor rekening sekolah + tombol
+        // WhatsApp untuk mengirim bukti transfer. Saldo BELUM bertambah.
+        if ($validated['method'] === 'pending_manual') {
+            return redirect()->route('parent.topup.confirm', $topup);
+        }
+
+        return redirect()->route('parent.topup', $student)
+            ->with('success', 'Permintaan topup Rp ' . number_format((float) $validated['amount'], 0, ',', '.') . ' terkirim dan menunggu persetujuan admin/kasir.');
+    }
+
+    /**
+     * Halaman konfirmasi topup manual: rincian pengajuan + rekening tujuan +
+     * tombol WhatsApp kirim bukti transfer.
+     *
+     * OWNERSHIP: hanya ortu yang mengajukan (parent_id) DAN pemilik siswa
+     * yang boleh melihat. Selain itu 403.
+     */
+    public function topupConfirm(Request $request, Topup $topup)
+    {
+        abort_unless((int) $topup->parent_id === (int) $request->user()->id, 403,
+            'Anda tidak berhak mengakses pengajuan topup ini.');
+
+        $student = $topup->student;
+        abort_if($student === null, 404);
+
+        $this->ensureOwns($student);
+
+        return view('parent.topup-confirm', [
+            'topup' => $topup,
+            'student' => $student,
+            'bank' => \App\Support\ManualTopup::bank(),
+            'whatsappUrl' => $topup->whatsappUrl(),
+        ]);
+    }
+
+    /** Riwayat pengajuan topup ortu. */
+    public function topupHistory(Request $request)
+    {
+        $topups = Topup::with('student')
+            ->where('parent_id', $request->user()->id)
+            ->latest()
+            ->paginate(15);
+
+        return view('parent.topup-history', [
+            'topups' => $topups,
+            'bank' => \App\Support\ManualTopup::bank(),
+        ]);
+    }
+
+    // ---------------------------------------------------------------------
+    // MULTI-ANAK: klaim anak lain dari dalam dashboard
+    // ---------------------------------------------------------------------
+
+    public function showClaimChild()
+    {
+        return view('parent.claim-child');
+    }
+
+    public function claimChild(ParentClaimRequest $request)
+    {
+        $student = $request->verifyClaim();
+
+        $userId = $request->user()->id;
+
+        // FASE 4: verifikasi 3 data sudah membuktikan ortu bersangkutan.
+        // Bila NIS belum tertaut siapa pun → tautkan ke akun ortu ini.
+        // Bila sudah tertaut ke akun ortu LAIN → pindahkan ke akun ini? TIDAK.
+        //   Verifikasi 3 data pembanding membuktikan ortu tahu NIS + tanggal
+        //   lahir + 4 digit HP, jadi bila akun lamanya hasil registrasi Fase 2
+        //   (mis. dulu dibuat dengan email yang sudah tidak dipakai), tautan
+        //   boleh dipindah — tetapi HANYA dari akun portal, bukan dari akun
+        //   ber-password milik orang lain (fail-closed, tidak pernah menimpa).
+        DB::transaction(function () use ($student, $userId) {
+            $locked = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
+
+            if ((int) $locked->user_id === (int) $userId) {
+                throw ValidationException::withMessages([
+                    'nis' => 'Anak ini sudah ada di daftar Anda.',
+                ]);
+            }
+
+            if (! is_null($locked->user_id)) {
+                throw ValidationException::withMessages([
+                    'nis' => 'NIS ini sudah tertaut ke akun orang tua lain.',
+                ]);
+            }
+
+            $locked->user_id = $userId;
+            $locked->save();
+        });
+
+        return redirect()->route('parent.dashboard', ['child_id' => $student->id])
+            ->with('success', 'Berhasil menambahkan anak: ' . $student->name . '.');
+    }
+
+    // ---------------------------------------------------------------------
+    // PROFIL: nama tampilan (opsional) & password opsional
+    // ---------------------------------------------------------------------
+
+    public function showProfile(Request $request)
+    {
+        return view('parent.profile', ['user' => $request->user()]);
+    }
+
+    /**
+     * FASE 4: ganti email DIHAPUS dari portal. Akun portal tidak memakai
+     * email sama sekali (email tetap, sintetis, tidak dapat menerima surat).
+     * Yang bisa diubah hanya nama tampilan anak/ortu.
+     */
+    public function updateProfile(Request $request)
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+        ], [
+            'name.required' => 'Nama wajib diisi.',
+        ]);
+
+        $user->name = $validated['name'];
+        $user->save();
+
+        return back()->with('status', 'Nama berhasil diperbarui.');
+    }
+
+    /**
+     * Password OPSIONAL: ortu boleh memasang password sendiri untuk masuk
+     * lebih cepat di lain waktu. Login utama TETAP 3 data pembanding, jadi
+     * akun tanpa password tetap aman & berfungsi.
+     */
+    public function updatePassword(Request $request)
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'password' => ['required', 'confirmed', 'min:8', 'max:72'],
+        ], [
+            'password.confirmed' => 'Konfirmasi password tidak sama.',
+            'password.min' => 'Password minimal 8 karakter.',
+        ]);
+
+        $user->password = Hash::make($request->input('password'));
+        $user->setRememberToken(\Str::random(60));
+        $user->save();
+
+        return back()->with('status', 'Password berhasil disimpan.');
+    }
+
+    // ---------------------------------------------------------------------
+    // Helper
+    // ---------------------------------------------------------------------
+
+    /**
+     * OWNERSHIP CHECK: pastikan siswa milik ortu yang login.
+     * Bila bukan → 403 (bukan 404, supaya jelas ini masalah izin).
+     */
+    private function ensureOwns(Student $student): void
+    {
+        abort_unless(
+            (int) $student->user_id === (int) auth()->id(),
+            403,
+            'Anda tidak berhak mengakses data siswa ini.'
+        );
+    }
+
+    /** Pembayaran online tersedia hanya bila server key Midtrans terisi. */
+    private function onlinePaymentAvailable(): bool
+    {
+        return ! empty(config('kantin.midtrans.server_key'));
+    }
+}

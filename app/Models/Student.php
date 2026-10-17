@@ -23,10 +23,23 @@ class Student extends Model
         'user_id',
         'class_id',
         'name',
+        'date_of_birth',
         'nis',
         'nfc_card_id',
         'phone',
         'email',
+    ];
+
+    /**
+     * Cast atribut.
+     *
+     * SEC/BUG: `date_of_birth` di-cast ke date agar perbandingan klaim
+     * (Fase 2) selalu memakai format tanggal yang konsisten (Y-m-d),
+     * bukan string mentah dari input user.
+     */
+    protected $casts = [
+        'date_of_birth' => 'date',
+        'wallet_balance' => 'decimal:2',
     ];
 
     // Relasi ke Orang Tua

@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Topup;
+use App\Services\ManualTopupService;
 use Carbon\Carbon;
+use Illuminate\Validation\ValidationException;
 
 class TopupController extends Controller
 {
@@ -86,5 +88,75 @@ class TopupController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    // =====================================================================
+    // TOPUP MANUAL — SETUJUI / TOLAK
+    // =====================================================================
+
+    /**
+     * Setujui pengajuan topup manual (status pending → success).
+     *
+     * Keamanan: route dilindungi middleware IsAdmin + CSRF (POST).
+     * Konsistensi: transaction + lockForUpdate + guard status di service.
+     */
+    public function approve(Request $request, Topup $topup, ManualTopupService $service)
+    {
+        try {
+            $service->approve($topup, (int) $request->user()->id);
+        } catch (ValidationException $e) {
+            return $this->reviewResponse($request, $topup, 'error', $e->validator->errors()->first('topup'));
+        }
+
+        return $this->reviewResponse(
+            $request,
+            $topup,
+            'success',
+            'Topup ' . $topup->order_id . ' DISETUJUI. Saldo ' . ($topup->student->name ?? 'siswa')
+                . ' bertambah Rp ' . number_format((float) $topup->amount, 0, ',', '.') . '.'
+        );
+    }
+
+    /** Tolak pengajuan topup manual (status pending → failed). Saldo tidak berubah. */
+    public function reject(Request $request, Topup $topup, ManualTopupService $service)
+    {
+        $validated = $request->validate([
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $service->reject($topup, (int) $request->user()->id, $validated['note'] ?? null);
+        } catch (ValidationException $e) {
+            return $this->reviewResponse($request, $topup, 'error', $e->validator->errors()->first('topup'));
+        }
+
+        return $this->reviewResponse(
+            $request,
+            $topup,
+            'success',
+            'Topup ' . $topup->order_id . ' DITOLAK. Saldo siswa tidak berubah.'
+        );
+    }
+
+    /**
+     * Respons seragam: JSON untuk request AJAX, redirect kembali untuk form biasa.
+     * Selalu kembali ke halaman /topups dengan filter yang sedang aktif.
+     */
+    private function reviewResponse(Request $request, Topup $topup, string $key, string $message)
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => $key === 'success' ? 'ok' : 'error',
+                'message' => $message,
+                'topup' => [
+                    'order_id' => $topup->order_id,
+                    'status' => $topup->fresh()->status,
+                ],
+            ], $key === 'success' ? 200 : 422);
+        }
+
+        return redirect()
+            ->route('topups.index', $request->only(['start_date', 'end_date', 'search']))
+            ->with($key, $message);
     }
 }

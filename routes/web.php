@@ -41,6 +41,11 @@ Route::get('/dashboard', function () {
         return redirect()->route('pos.index');
     }
 
+    // PORTAL ORANG TUA (Fase 2/3): ortu diarahkan ke dashboard mobile khusus.
+    if ($user->role === 'parent') {
+        return redirect()->route('parent.dashboard');
+    }
+
     // Jika ADMIN login -> Tampilkan Dashboard Statistik Utama
     return app(DashboardController::class)->index();
 
@@ -76,7 +81,16 @@ Route::middleware('auth')->group(function () {
 
         // D. Manajemen Siswa & Master Kelas
         Route::get('students-template/download', [StudentController::class, 'downloadTemplate'])->name('students.template');
-        Route::post('students/import', [StudentController::class, 'import'])->name('students.import');
+
+        // FASE 1 PORTAL ORTU: Bulk import siswa (CSV & XLSX) dengan preview.
+        // Didaftarkan SEBELUM Route::resource supaya 'students/import/*'
+        // tidak tertangkap oleh wildcard students/{student}.
+        Route::get('students/import', [\App\Http\Controllers\StudentImportController::class, 'index'])->name('students.import.page');
+        Route::post('students/import/preview', [\App\Http\Controllers\StudentImportController::class, 'preview'])->name('students.import.preview');
+        Route::post('students/import/commit', [\App\Http\Controllers\StudentImportController::class, 'commit'])->name('students.import.commit');
+        Route::post('students/import/cancel', [\App\Http\Controllers\StudentImportController::class, 'cancel'])->name('students.import.cancel');
+        Route::get('students/import/template', [\App\Http\Controllers\StudentImportController::class, 'template'])->name('students.import.template');
+
         Route::post('students/{student}/topup', [StudentController::class, 'topUp'])->name('students.topup');
         Route::resource('students', StudentController::class);
         
@@ -98,6 +112,10 @@ Route::middleware('auth')->group(function () {
         // G. Laporan Dana Masuk (Top-Up) & Export
         Route::get('topups', [TopupController::class, 'index'])->name('topups.index');
         Route::get('topups/export', [TopupController::class, 'exportCsv'])->name('topups.export');
+
+        // G.2 TOPUP MANUAL — keputusan admin (CSRF wajib, POST saja).
+        Route::post('topups/{topup}/approve', [TopupController::class, 'approve'])->name('topups.approve');
+        Route::post('topups/{topup}/reject', [TopupController::class, 'reject'])->name('topups.reject');
 
         // H. Integrasi & Sinkronisasi DB Luar (PPDB)
         Route::prefix('integrations')->name('integrations.')->group(function () {

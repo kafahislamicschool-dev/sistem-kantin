@@ -46,6 +46,26 @@
                                 </div>
 
                                 <div>
+                                    <label class="block font-medium text-sm text-gray-700 mb-1">Tanggal Lahir</label>
+                                    <input type="date" name="date_of_birth" value="{{ old('date_of_birth', optional($student->date_of_birth)->format('Y-m-d')) }}" max="{{ now()->toDateString() }}" class="w-full rounded-lg border-gray-300 focus:border-primary focus:ring focus:ring-primary focus:ring-opacity-50 transition shadow-sm">
+                                    <p class="text-xs text-gray-400 mt-1">Wajib diisi jika orang tua akan mengklaim akun lewat Portal Orang Tua.</p>
+                                    @error('date_of_birth')
+                                        <p class="text-xs text-rose-500 mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                <div>
+                                    <label class="block font-medium text-sm text-gray-700 mb-1">No. HP / WhatsApp</label>
+                                    <input type="tel" name="phone" value="{{ old('phone', $student->phone) }}" inputmode="tel"
+                                           placeholder="081234567890"
+                                           class="w-full rounded-lg border-gray-300 focus:border-primary focus:ring focus:ring-primary focus:ring-opacity-50 transition shadow-sm">
+                                    <p class="text-xs text-gray-400 mt-1">Dipakai orang tua untuk masuk Portal Orang Tua (4 digit terakhir sebagai kode verifikasi).</p>
+                                    @error('phone')
+                                        <p class="text-xs text-rose-500 mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                <div>
                                     <label class="block font-medium text-sm text-gray-700 mb-1">Kelas</label>
                                     <select name="class_id" class="w-full rounded-lg border-gray-300 focus:border-primary focus:ring focus:ring-primary focus:ring-opacity-50 transition shadow-sm bg-gray-50">
                                         @foreach($classes as $class)

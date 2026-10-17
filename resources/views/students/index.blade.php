@@ -48,8 +48,13 @@
 
                         <button onclick="openImportModal()" class="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-sm font-bold text-amber-600 hover:bg-amber-500 hover:text-white transition-all shadow-sm hover:shadow-md">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                            Import Data
+                            Import CSV/XLSX
                         </button>
+
+                        <a href="{{ route('students.import.page') }}" class="inline-flex items-center gap-2 px-4 py-2.5 bg-sky-50 border border-sky-200 rounded-xl text-sm font-bold text-sky-600 hover:bg-sky-500 hover:text-white transition-all shadow-sm hover:shadow-md">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg>
+                            Halaman Import (Preview)
+                        </a>
 
                         <a href="/integrations/sync" onclick="return confirm('Mulai sinkronisasi otomatis dari Database PPDB?')" class="inline-flex items-center gap-2 px-4 py-2.5 bg-purple-50 border border-purple-200 rounded-xl text-sm font-bold text-purple-600 hover:bg-purple-600 hover:text-white transition-all shadow-sm hover:shadow-md">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
@@ -164,27 +169,29 @@
     </div>
 
     <script>
-        // 1. MODAL IMPORT EXCEL
+        // 1. MODAL IMPORT EXCEL / CSV
         function openImportModal() {
             Swal.fire({
                 title: 'Import Data Siswa',
                 html: `
                     <div class="text-left mb-5 text-xs text-gray-500 bg-blue-50 p-4 rounded-xl border border-blue-100">
                         <strong class="text-[#1A9BD5]">Petunjuk Penggunaan:</strong><br><br>
-                        1. Gunakan file <b>Template CSV</b> yang sudah disediakan.<br>
-                        2. Isi data menggunakan Microsoft Excel / LibreOffice.<br>
-                        3. Simpan dengan format <b>CSV (Comma delimited)</b>.<br>
-                        4. Upload file tersebut pada form di bawah ini.
+                        1. Unduh <b>Template CSV</b> yang disediakan di halaman import.<br>
+                        2. Isi kolom: <b>nis, nama, kelas, tanggal lahir</b>.<br>
+                        3. Simpan sebagai <b>CSV</b> atau <b>XLSX</b>.<br>
+                        4. Upload, periksa <b>preview</b>, lalu konfirmasi import.
+                        <br><br>
+                        <span class="text-[11px] text-amber-600">Kolom <b>kelas</b> harus sama persis dengan nama kelas yang sudah dibuat di menu Kelas.</span>
                     </div>
-                    <form id="importForm" action="{{ route('students.import') }}" method="POST" enctype="multipart/form-data">
+                    <form id="importForm" action="{{ route('students.import.preview') }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         <div class="relative border-2 border-dashed border-gray-300 rounded-2xl p-6 hover:border-[#1A9BD5] transition-colors bg-gray-50">
-                            <input type="file" name="file" accept=".csv" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-[#1A9BD5] file:text-white hover:file:bg-blue-600 cursor-pointer" required>
+                            <input type="file" name="file" accept=".csv,.txt,.xlsx,.xls" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-[#1A9BD5] file:text-white hover:file:bg-blue-600 cursor-pointer" required>
                         </div>
                     </form>
                 `,
                 showCancelButton: true,
-                confirmButtonText: 'Mulai Import',
+                confirmButtonText: 'Proses & Preview',
                 cancelButtonText: 'Batal',
                 confirmButtonColor: '#1A9BD5',
                 cancelButtonColor: '#6B7280',

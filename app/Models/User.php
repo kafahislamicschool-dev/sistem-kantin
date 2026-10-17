@@ -2,7 +2,11 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+// PORTAL ORANG TUA (Fase 2): pakai TRAIT MustVerifyEmail (bukan interface),
+// sehingga method hasVerifiedEmail()/sendEmailVerificationNotification()
+// tersedia untuk verifikasi email ORANG TUA, TANPA memaksa middleware
+// 'verified' global (agar alur admin/kasir tidak ikut berubah).
+use Illuminate\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -10,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable, \Laravel\Sanctum\HasApiTokens;
+    use HasFactory, Notifiable, \Laravel\Sanctum\HasApiTokens, MustVerifyEmail;
 
     /**
      * The attributes that are mass assignable.
@@ -36,6 +40,25 @@ class User extends Authenticatable
     public function isAdmin() { return $this->role === 'admin'; }
     public function isCashier() { return $this->role === 'cashier'; }
     public function isParent() { return $this->role === 'parent'; }
+
+    /**
+     * FASE 4: true bila akun dibuat otomatis oleh Portal Orang Tua
+     * (tanpa password yang dipegang ortu, tanpa email asli).
+     */
+    public function isPortalAccount(): bool
+    {
+        return (bool) $this->is_portal_account;
+    }
+
+    /**
+     * FASE 4: akun portal tidak punya email asli. Nilai ini dipakai
+     * sebagai penanda agar tidak menampilkan "email belum diverifikasi"
+     * dan tidak menampilkan kolom email ke orang tua.
+     */
+    public function hasRealEmail(): bool
+    {
+        return ! $this->isPortalAccount() && filled($this->email);
+    }
 
     // Relasi: Satu Orang Tua bisa punya banyak anak (Siswa)
     public function students()
@@ -63,6 +86,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_portal_account' => 'boolean',
         ];
     }
 }

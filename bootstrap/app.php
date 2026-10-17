@@ -10,9 +10,17 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function () {
+            // PORTAL ORANG TUA (Fase 2 & 3) — rute terpisah agar mudah diaudit.
+            Route::middleware('web')
+                ->group(base_path('routes/parent.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Alias middleware custom (fail-closed) untuk area orang tua.
+        $middleware->alias([
+            'is_parent' => \App\Http\Middleware\IsParent::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
