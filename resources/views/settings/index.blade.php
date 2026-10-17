@@ -79,6 +79,33 @@
                                 <p class="text-[11px] text-gray-400 mt-2 font-medium">Nomor ini yang akan dituju saat orang tua/siswa klik tombol konfirmasi WhatsApp pembayaran top-up manual.</p>
                             </div>
 
+                            <div class="p-6 bg-sky-50/60 rounded-3xl border border-sky-100 space-y-5">
+                                <div class="flex items-center gap-3">
+                                    <div class="p-2 bg-[#1A9BD5] text-white rounded-xl shadow-sm">
+                                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-black text-sm text-gray-900">Rekening Tujuan Transfer (Top-Up Manual)</h4>
+                                        <p class="text-xs text-gray-500 font-medium">Informasi ini yang tampil di halaman konfirmasi saat orang tua mengajukan top-up.</p>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div>
+                                        <label class="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Nama Bank</label>
+                                        <input type="text" name="bank_name" value="{{ $setting->bank_name ?? 'Bank Syariah Indonesia (BSI)' }}" class="w-full rounded-xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 py-3 px-4 font-bold text-sm text-gray-800 transition-all shadow-sm bg-white" placeholder="Misal: Bank Syariah Indonesia (BSI)">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Nomor Rekening</label>
+                                        <input type="text" name="bank_account_number" value="{{ $setting->bank_account_number ?? '7123456789' }}" class="w-full rounded-xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 py-3 px-4 font-bold text-sm text-gray-800 transition-all shadow-sm bg-white" placeholder="Misal: 7123456789">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Atas Nama (A/N)</label>
+                                        <input type="text" name="bank_account_name" value="{{ $setting->bank_account_name ?? 'Kantin Kaffah Islamic School' }}" class="w-full rounded-xl border-gray-200 focus:border-[#1A9BD5] focus:ring focus:ring-[#1A9BD5] focus:ring-opacity-20 py-3 px-4 font-bold text-sm text-gray-800 transition-all shadow-sm bg-white" placeholder="Misal: Kantin Sekolah">
+                                    </div>
+                                </div>
+                            </div>
+
                             <hr class="border-gray-100">
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">

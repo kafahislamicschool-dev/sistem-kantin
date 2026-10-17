@@ -19,6 +19,9 @@ class SettingController extends Controller
         $request->validate([
             'app_name' => 'required|string|max:255',
             'admin_whatsapp' => 'nullable|string|max:30',
+            'bank_name' => 'nullable|string|max:100',
+            'bank_account_number' => 'nullable|string|max:50',
+            'bank_account_name' => 'nullable|string|max:150',
             'logo_path' => 'nullable|image|mimes:jpeg,png,jpg,svg|max:2048',
             'favicon_path' => 'nullable|image|mimes:png,ico|max:1024',
         ]);
@@ -26,6 +29,9 @@ class SettingController extends Controller
         $setting = Setting::first() ?? new Setting();
         $setting->app_name = $request->app_name;
         $setting->admin_whatsapp = $request->admin_whatsapp;
+        $setting->bank_name = $request->bank_name;
+        $setting->bank_account_number = $request->bank_account_number;
+        $setting->bank_account_name = $request->bank_account_name;
 
         // Upload Logo Utama
         if ($request->hasFile('logo_path')) {

@@ -71,6 +71,19 @@ final class ManualTopup
      */
     public static function bank(): array
     {
+        try {
+            $setting = \App\Models\Setting::first();
+            if ($setting) {
+                return [
+                    'name' => !empty($setting->bank_name) ? (string) $setting->bank_name : (string) config('kantin.bank.name', 'Bank Syariah Indonesia (BSI)'),
+                    'account_number' => !empty($setting->bank_account_number) ? (string) $setting->bank_account_number : (string) config('kantin.bank.account_number', '7123456789'),
+                    'account_name' => !empty($setting->bank_account_name) ? (string) $setting->bank_account_name : (string) config('kantin.bank.account_name', 'Kantin Kaffah Islamic School'),
+                ];
+            }
+        } catch (\Throwable $e) {
+            // Fallback to config if DB not ready
+        }
+
         return [
             'name' => (string) config('kantin.bank.name', 'Bank Syariah Indonesia (BSI)'),
             'account_number' => (string) config('kantin.bank.account_number', '7123456789'),
