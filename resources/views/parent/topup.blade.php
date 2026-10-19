@@ -57,13 +57,13 @@
                 </span>
             </label>
 
-            {{-- Midtrans: hanya aktif bila server key dikonfigurasi (FAIL-CLOSED). --}}
+            {{-- ESPAY: hanya aktif bila kredensial dikonfigurasi (FAIL-CLOSED). --}}
             <label class="tap mt-2 flex items-center gap-3 p-4 rounded-2xl border-2 transition {{ $onlineAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60' }}"
-                   :class="method === 'midtrans' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
-                <input type="radio" name="method" value="midtrans" x-model="method"
+                   :class="method === 'espay' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
+                <input type="radio" name="method" value="espay" x-model="method"
                        @disabled(! $onlineAvailable) class="text-[#1A9BD5] focus:ring-0">
                 <span class="min-w-0">
-                    <span class="block font-bold text-gray-900 text-sm">Pembayaran Online (Midtrans)</span>
+                    <span class="block font-bold text-gray-900 text-sm">Pembayaran Online (Espay)</span>
                     <span class="block text-xs text-gray-400 font-medium">
                         @if($onlineAvailable)
                             Bayar langsung via transfer/e-wallet.

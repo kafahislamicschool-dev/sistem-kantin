@@ -99,8 +99,8 @@ class ManualTopupService
 
     /**
      * Guard idempotent / race-condition: hanya topup 'pending' yang boleh
-     * diputuskan. Topup non-manual (midtrans) diputuskan lewat callback
-     * Midtrans, bukan tombol admin — tetapi tetap boleh disetujui manual
+     * diputuskan. Topup non-manual (espay) diputuskan lewat callback
+     * Espay, bukan tombol admin — tetapi tetap boleh disetujui manual
      * oleh admin setelah verifikasi (mis. callback gagal), sehingga tidak
      * dibatasi payment_method di sini.
      */

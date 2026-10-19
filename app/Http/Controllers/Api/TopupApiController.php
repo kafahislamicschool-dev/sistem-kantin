@@ -3,28 +3,31 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Models\Student;
 use App\Models\Topup;
-use Midtrans\Config;
-use Midtrans\Snap;
-use Midtrans\Transaction;
-use Illuminate\Support\Facades\DB;
+use App\Services\EspayTopupService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
+/**
+ * API Topup Online — ESPAY Payment Gateway (migrasi dari Midtrans, 2026-10-19).
+ *
+ * SEC notes dipertahankan dari audit Tio 2026-10-17:
+ *  - HIGH-1: requestTopup wajib auth:sanctum + throttle (routes/api.php).
+ *  - Ownership wajib: token hanya boleh topup anak sendiri / dirinya.
+ *  - order_id acak (anti enumerasi), bukan timestamp.
+ *  - Webhook TANPA auth (dipanggil server ESPAY), validasi ketat fail-closed.
+ *  - MEDIUM-2: checkStatus dilindungi Sanctum + ownership check.
+ */
 class TopupApiController extends Controller
 {
-    public function __construct()
+    public function __construct(private EspayTopupService $espay)
     {
-        // Setup konfigurasi Midtrans (SEC MEDIUM-4: via config(), bukan env() runtime)
-        Config::$serverKey = config('kantin.midtrans.server_key');
-        Config::$isProduction = config('kantin.midtrans.is_production', false);
-        Config::$isSanitized = true;
-        Config::$is3ds = true;
     }
 
-    // 1. FUNGSI UNTUK GENERATE TOKEN (Dipanggil Aplikasi Android saat ortu klik Top Up)
-    //    SEC (HIGH-1): route ini kini dilindungi auth:sanctum + throttle di routes/api.php
+    // 1. Generate pembayaran (dipanggil aplikasi Android saat ortu klik Top Up).
+    //    Return paymentId + konfigurasi Embed Kit untuk halaman pembayaran.
     public function requestTopup(Request $request)
     {
         $request->validate([
@@ -36,8 +39,7 @@ class TopupApiController extends Controller
 
         // SEC (Tio, 2026-10-17): OWNERSHIP WAJIB — token Sanctum hanya boleh
         // membuat topup untuk anaknya sendiri (students.user_id) atau dirinya
-        // (parent_id). Tanpa ini, token ortu A dapat men-topup saldo siswa B
-        // (request forgery antar akun).
+        // (parent_id). Tanpa ini, token ortu A dapat men-topup saldo siswa B.
         $user = $request->user();
         $ownsStudent = (int) optional($student)->user_id === (int) $user->id;
         $isSelfParent = (string) optional($student)->parent_id === (string) $user->id
@@ -49,178 +51,66 @@ class TopupApiController extends Controller
             ], 403);
         }
 
-        // SEC (Tio): order_id memakai random token, bukan timestamp yang bisa
-        // ditebak (order enumeration via Midtrans dashboard/cek status).
-        $orderId = 'TOPUP-' . $student->id . '-' . strtoupper(\Illuminate\Support\Str::random(20));
-
-        // Kirim data ke Midtrans
-        $params = [
-            'transaction_details' => [
-                'order_id' => $orderId,
-                'gross_amount' => $request->amount,
-            ],
-            'customer_details' => [
-                'first_name' => $student->name, // Nama siswa
-                'email' => 'ortu@domain.com', // Opsional, bisa diganti pakai email relasi ortu kalau ada
-            ]
-        ];
-
-        try {
-            // Minta Snap Token dari Midtrans
-            $snapToken = Snap::getSnapToken($params);
-        } catch (\Throwable $e) {
-            // SEC (HIGH-2): detail exception Midtrans tidak dikirim ke klien
-            Log::error('Midtrans Snap token gagal: ' . $e->getMessage(), ['order_id' => $orderId]);
+        // FAIL-CLOSED: payment gateway belum dikonfigurasi → jangan buat trx.
+        if (! $this->espay->available()) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Gagal membuat transaksi pembayaran. Silakan coba lagi.'
-            ], 500);
+                'message' => 'Pembayaran online belum tersedia. Silakan gunakan topup manual.'
+            ], 503);
         }
 
-        // SEC (HIGH-1): record pending HANYA dibuat setelah Snap token berhasil,
-        // supaya endpoint gagal/spam tidak memproduksi record pending sampah.
-        Topup::create([
-            'student_id' => $student->id,
-            'parent_id' => $student->parent_id ?? 1, // Fallback ke 1 kalau parent_id kosong
-            'order_id' => $orderId,
-            'amount' => $request->amount,
-            'status' => 'pending'
-        ]);
+        // SEC (Tio): order_id memakai random token, bukan timestamp yang bisa
+        // ditebak (order enumeration).
+        $orderId = 'TOPUP-' . $student->id . '-' . strtoupper(Str::random(20));
+
+        $topup = new Topup();
+        $topup->order_id = $orderId;
+        $topup->student_id = $student->id;
+        $topup->parent_id = $user->id;
+        $topup->amount = (float) $request->amount;
+        $topup->payment_method = 'espay';
+        $topup->status = Topup::STATUS_PENDING;
+        $topup->save();
+
+        Log::info('Espay topup dibuat.', ['order_id' => $orderId, 'student_id' => $student->id]);
 
         return response()->json([
             'status' => 'success',
-            'snap_token' => $snapToken,
-            'order_id' => $orderId
+            'data' => [
+                'order_id' => $orderId,
+                'amount' => (float) $topup->amount,
+                'payment' => $this->espay->embedKitData($topup),
+            ],
         ]);
     }
 
-    // 2. WEBHOOK CALLBACK (Dipanggil OTOMATIS oleh Midtrans saat ortu selesai bayar)
-    public function callback(Request $request)
+    // 2a. INQUIRY — ditembak server ESPAY saat pelanggan membuka halaman bayar.
+    //     SEC (MEDIUM-1): TANPA auth (dipanggil server ESPAY), throttle 60x/menit,
+    //     validasi signature ketat fail-closed di service.
+    public function inquiry(Request $request)
     {
-        // SEC (CRITICAL-2) — FAIL-CLOSED: tanpa server key, callback DITOLAK.
-        // Dulu: hash("sha512", ... . "") dengan key kosong tetap cocok → saldo gratis.
-        $serverKey = config('kantin.midtrans.server_key');
-        if (empty($serverKey)) {
-            Log::error('Midtrans callback DITOLAK: MIDTRANS_SERVER_KEY kosong (fail-closed).');
-            return response()->json(['message' => 'Callback rejected: payment gateway not configured'], 400);
-        }
+        $result = $this->espay->handleInquiry($request->post());
 
-        $data = $request->validate([
-            'order_id' => 'required|string',
-            'status_code' => 'required|string',
-            'gross_amount' => 'required|numeric',
-            'signature_key' => 'required|string',
-            'transaction_status' => 'required|string',
-        ]);
+        $success = ($result['error_code'] ?? '1') === '0';
 
-        // SEC (CRITICAL-2): verifikasi signature dengan hash_equals (constant-time)
-        $hashed = hash('sha512', $data['order_id'] . $data['status_code'] . $data['gross_amount'] . $serverKey);
-        if (!hash_equals($hashed, $data['signature_key'])) {
-            Log::warning('Midtrans callback signature INVALID.', ['order_id' => $data['order_id']]);
-            return response()->json(['message' => 'Callback rejected: invalid signature'], 403);
-        }
-
-        $topup = Topup::where('order_id', $data['order_id'])->first();
-        if (!$topup) {
-            Log::warning('Midtrans callback untuk order_id tidak dikenal.', ['order_id' => $data['order_id']]);
-            return response()->json(['message' => 'Callback rejected: unknown order'], 404);
-        }
-
-        // SEC (Tio, 2026-10-17): payload Midtrans dipercaya untuk id transaksi
-        // & student_id-nya TIDAK boleh dipercaya mentah — jika payload mengaku
-        // student_id milik orang lain, TOLAK (defense in depth setelah signature
-        // valid; mencegah kredit ke siswa salah bila ada bug penugasan order_id).
-        $payloadStudentId = $request->input('student_id');
-        if ($payloadStudentId !== null && (int) $payloadStudentId !== (int) $topup->student_id) {
-            Log::warning('Midtrans callback student_id MISMATCH.', [
-                'order_id' => $topup->order_id,
-                'payload_student' => $payloadStudentId,
-                'db_student' => $topup->student_id,
-            ]);
-            return response()->json(['message' => 'Callback rejected: student mismatch'], 400);
-        }
-
-        // SEC (CRITICAL-2): nominal payload WAJIB sama dengan record di DB
-        if ((float) $data['gross_amount'] !== (float) $topup->amount) {
-            Log::warning('Midtrans callback gross_amount MISMATCH.', [
-                'order_id' => $data['order_id'],
-                'payload' => $data['gross_amount'],
-                'db' => (string) $topup->amount,
-            ]);
-            return response()->json(['message' => 'Callback rejected: amount mismatch'], 400);
-        }
-
-        // SEC (CRITICAL-2): jangan percaya payload saja — verifikasi ulang status
-        // transaksi langsung ke Midtrans API (/v2/{order_id}/status). Gagal verifikasi
-        // = fail-closed (saldo TIDAK ditambahkan; Midtrans akan retry callback).
-        try {
-            $status = Transaction::status($topup->order_id);
-        } catch (\Throwable $e) {
-            Log::error('Midtrans status verification GAGAL (fail-closed): ' . $e->getMessage(), [
-                'order_id' => $topup->order_id,
-            ]);
-            return response()->json(['message' => 'Callback rejected: unable to verify transaction with Midtrans'], 400);
-        }
-
-        // Status bisa berupa object tunggal atau array (multi payment)
-        $statusList = is_array($status) ? $status : [$status];
-        $isSettled = false;
-        foreach ($statusList as $s) {
-            $txn = is_object($s) ? ($s->transaction_status ?? null) : ($s['transaction_status'] ?? null);
-            $fraud = is_object($s) ? ($s->fraud_status ?? null) : ($s['fraud_status'] ?? null);
-
-            if ($txn === 'settlement') {
-                $isSettled = true;
-            } elseif ($txn === 'capture' && in_array($fraud, ['accept', null], true)) {
-                $isSettled = true;
-            }
-            if ($isSettled) break;
-        }
-
-        if (!$isSettled) {
-            Log::warning('Midtrans callback: transaksi belum settled menurut Midtrans API.', [
-                'order_id' => $topup->order_id,
-            ]);
-            return response()->json(['message' => 'Callback received']); // bukan error, hanya belum dibayar
-        }
-
-        // SEC (CRITICAL-2): kredit saldo idempotent & atomic — lockForUpdate,
-        // cek ulang status pending di dalam transaction (anti double-credit).
-        DB::transaction(function () use ($topup) {
-            $topup = Topup::where('order_id', $topup->order_id)->lockForUpdate()->first();
-
-            if (!$topup || $topup->status !== 'pending') {
-                return; // sudah diproses → skip (idempotent)
-            }
-
-            $student = Student::where('id', $topup->student_id)->lockForUpdate()->first();
-
-            $topup->update(['status' => 'success']);
-
-            $oldBalance = (float) $student->wallet_balance;
-            $student->wallet_balance = $oldBalance + (float) $topup->amount;
-            $student->save();
-
-            \App\Models\WalletLog::create([
-                'student_id' => $student->id,
-                'type' => 'topup',
-                'amount' => $topup->amount,
-                'last_balance' => $oldBalance,
-                'new_balance' => $student->wallet_balance,
-                'description' => 'Top-Up Online (Midtrans: ' . $topup->order_id . ')'
-            ]);
-
-            Log::info('Topup Sukses & Saldo Masuk: ' . $topup->order_id . ' untuk Siswa ID: ' . $student->id);
-        });
-
-        return response()->json(['message' => 'Callback received']);
+        return response()->json($result, $success ? 200 : 400);
     }
 
-    // 3. FUNGSI CEK STATUS (Dipanggil Aplikasi Android untuk verifikasi akhir setelah bayar)
-    // SEC (Tio, 2026-10-17 / MEDIUM-6 audit lama): OWNERSHIP WAJIB — token Sanctum
-    // hanya boleh melihat status topup milik dirinya (parent_id) atau anaknya
-    // (siswa yang tertaut ke akun ortu ini). Sebelumnya order_id bisa ditebak
-    // (TOPUP-{student_id}-{timestamp}) dan nominal/status terbaca orang lain.
+    // 2b. PAYMENT REPORT / Payment Notification — ditembak server ESPAY setelah
+    //     pelanggan membayar. TANPA auth; validasi signature+amount+idempotent
+    //     di service (kredit saldo atomic & anti double-credit).
+    public function notification(Request $request)
+    {
+        $result = $this->espay->handlePaymentNotification($request->post());
+
+        $success = ($result['error_code'] ?? '0001') === '0000';
+
+        return response()->json($result, $success ? 200 : 400);
+    }
+
+    // 3. CEK STATUS (dipanggil aplikasi Android untuk verifikasi akhir).
+    //    SEC (Tio, 2026-10-17 / MEDIUM-6): OWNERSHIP WAJIB — token Sanctum
+    //    hanya boleh melihat status topup milik dirinya / anaknya.
     public function checkStatus(Request $request, $order_id)
     {
         $topup = Topup::where('order_id', $order_id)->first();
@@ -250,7 +140,7 @@ class TopupApiController extends Controller
             'data' => [
                 'order_id' => $topup->order_id,
                 'amount' => $topup->amount,
-                'payment_status' => $topup->status, // Output: pending, success, atau failed
+                'payment_status' => $topup->status, // pending, success, atau failed
                 'created_at' => $topup->created_at->format('Y-m-d H:i:s')
             ]
         ]);

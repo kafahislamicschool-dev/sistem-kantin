@@ -115,7 +115,7 @@ class ParentDashboardController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
-            'method' => ['required', 'in:pending_manual,midtrans'],
+            'method' => ['required', 'in:pending_manual,espay'],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
@@ -135,7 +135,7 @@ class ParentDashboardController extends Controller
         }
 
         // FAIL-CLOSED: pembayaran online belum tersedia bila key Midtrans kosong.
-        if ($validated['method'] === 'midtrans' && ! $this->onlinePaymentAvailable()) {
+        if ($validated['method'] === 'espay' && ! $this->onlinePaymentAvailable()) {
             return back()->with('error', 'Pembayaran online belum tersedia. Silakan gunakan topup manual (tunai ke kasir) atau hubungi admin.');
         }
 
@@ -319,9 +319,10 @@ class ParentDashboardController extends Controller
         );
     }
 
-    /** Pembayaran online tersedia hanya bila server key Midtrans terisi. */
+    /** Pembayaran online tersedia hanya bila kredensial Espay terisi. */
     private function onlinePaymentAvailable(): bool
     {
-        return ! empty(config('kantin.midtrans.server_key'));
+        return ! empty(config('kantin.espay.comm_code'))
+            && ! empty(config('kantin.espay.api_key'));
     }
 }

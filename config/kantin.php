@@ -15,10 +15,16 @@
 
 return [
 
-    // Payment gateway Midtrans (top-up online)
-    'midtrans' => [
-        'server_key' => env('MIDTRANS_SERVER_KEY'),
-        'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+    // Payment gateway ESPAY (top-up online) — migrasi dari Midtrans 2026-10-19.
+    // SEC: api_key & password rahasia, hanya di server. Semua validasi fail-closed:
+    // bila api_key/comm_code kosong, pembayaran online dinonaktifkan & callback ditolak.
+    'espay' => [
+        'comm_code' => env('ESPAY_COMM_CODE'),
+        'api_key' => env('ESPAY_API_KEY'),
+        'password' => env('ESPAY_PASSWORD'),
+        'is_production' => env('ESPAY_IS_PRODUCTION', false),
+        'api_url' => env('ESPAY_API_URL', 'https://sandbox-api.espay.id'),
+        'kit_url' => env('ESPAY_KIT_URL', 'https://sandbox-kit.espay.id'),
     ],
 
     // reCAPTCHA login
