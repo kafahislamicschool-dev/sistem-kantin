@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
+use App\Services\IpaymuTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -101,6 +102,7 @@ class ParentDashboardController extends Controller
         return view('parent.topup', [
             'student' => $student,
             'onlineAvailable' => $this->onlinePaymentAvailable(),
+            'ipaymuAvailable' => app(IpaymuTopupService::class)->available(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
         ]);
@@ -115,7 +117,7 @@ class ParentDashboardController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
-            'method' => ['required', 'in:pending_manual,espay'],
+            'method' => ['required', 'in:pending_manual,espay,ipaymu'],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
@@ -133,11 +135,15 @@ class ParentDashboardController extends Controller
                 return back()->with('error', 'Batas pengajuan tercapai. Pengajuan top-up manual dibatasi maksimal 2x dalam 24 jam untuk mencegah spam.');
             }
         }
-        // (limit spam hanya berlaku topup manual; topup espay tidak dibatasi)
+        // (limit spam hanya berlaku topup manual; topup online tidak dibatasi)
 
-        // FAIL-CLOSED: pembayaran online belum tersedia bila key Midtrans kosong.
+        // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
         if ($validated['method'] === 'espay' && ! $this->onlinePaymentAvailable()) {
             return back()->with('error', 'Pembayaran online belum tersedia. Silakan gunakan topup manual (tunai ke kasir) atau hubungi admin.');
+        }
+
+        if ($validated['method'] === 'ipaymu' && ! app(IpaymuTopupService::class)->available()) {
+            return back()->with('error', 'Pembayaran via iPaymu belum tersedia. Silakan gunakan metode lain atau hubungi admin.');
         }
 
         // Buat permintaan topup berstatus pending. Saldo TIDAK bertambah di sini;
@@ -159,6 +165,20 @@ class ParentDashboardController extends Controller
         // WhatsApp untuk mengirim bukti transfer. Saldo BELUM bertambah.
         if ($validated['method'] === 'pending_manual') {
             return redirect()->route('parent.topup.confirm', $topup);
+        }
+
+        // IPAYMU: buat transaksi di iPaymu lalu redirect ke halaman bayar resmi.
+        // Bila gagal: hapus baris pending (tanpa jejak saldo) + kembali ke form.
+        if ($validated['method'] === 'ipaymu') {
+            $payment = app(IpaymuTopupService::class)->createPayment($topup);
+
+            if ($payment === null) {
+                $topup->delete();
+
+                return back()->with('error', 'Gagal membuat pembayaran iPaymu. Silakan coba lagi atau gunakan metode lain.');
+            }
+
+            return redirect()->away($payment['url']);
         }
 
         // ESPAY: halaman pembayaran Embed Kit resmi (iframe).
@@ -320,10 +340,19 @@ class ParentDashboardController extends Controller
         );
     }
 
-    /** Pembayaran online tersedia hanya bila kredensial Espay terisi. */
+    /**
+     * Pembayaran online tersedia hanya bila kredensial Espay & iPaymu terisi.
+     *
+     * CATATAN 2026-10-19: Espay memakai DUA key — api_key untuk Embed Kit dan
+     * signature_key untuk REST API. Keduanya wajib ada agar alur bayar tidak
+     * berakhir dengan Check Status gagal (IRF Signature Error).
+     */
     private function onlinePaymentAvailable(): bool
     {
-        return ! empty(config('kantin.espay.comm_code'))
-            && ! empty(config('kantin.espay.api_key'));
+        $espayReady = ! empty(config('kantin.espay.comm_code'))
+            && ! empty(config('kantin.espay.api_key'))
+            && ! empty(config('kantin.espay.signature_key'));
+
+        return $espayReady;
     }
 }

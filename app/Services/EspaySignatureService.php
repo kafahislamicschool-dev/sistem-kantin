@@ -17,12 +17,19 @@ class EspaySignatureService
 {
     /**
      * Generate signature dari daftar parameter (urutan sesuai spesifikasi).
+     *
+     * TEMUAN LIVE 2026-10-19 (diverifikasi 3x ke sandbox-api.espay.id):
+     * hasil akhir SHA256 harus **hex LOWERCASE**, bukan uppercase. Contoh di
+     * dokumentasi resmi pun lowercase (`67747e2e6b21...`). Memakai uppercase
+     * membuat SEMUA request REST ditolak `IRF Signature Error`.
+     *
+     * Yang di-uppercase hanya STRING yang di-hash, bukan hasil hash-nya.
      */
     public static function generate(array $params): string
     {
         $raw = '##' . implode('##', $params) . '##';
 
-        return strtoupper(hash('sha256', strtoupper($raw)));
+        return hash('sha256', strtoupper($raw));
     }
 
     /** Signature untuk INQUIRY & PAYMENTREPORT. */
@@ -34,6 +41,9 @@ class EspaySignatureService
     /**
      * Verifikasi signature request dari server ESPAY.
      * Fail-closed: signature wajib ada & match (hash_equals, anti timing-attack).
+     *
+     * Perbandingan case-insensitive: hex itu case-insensitive, dan Espay bisa
+     * mengirim uppercase maupun lowercase tergantung endpoint/versi.
      */
     public static function verify(?string $given, array $params): bool
     {
@@ -41,6 +51,6 @@ class EspaySignatureService
             return false;
         }
 
-        return hash_equals(self::generate($params), strtoupper((string) $given));
+        return hash_equals(self::generate($params), strtolower(trim((string) $given)));
     }
 }

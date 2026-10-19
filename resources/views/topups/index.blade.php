@@ -181,6 +181,8 @@
                                         @endif
                                         @if($topup->payment_method === 'pending_manual')
                                             <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Manual</div>
+                                        @elseif($topup->payment_method === 'ipaymu')
+                                            <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">iPaymu</div>
                                         @endif
                                     </td>
                                     <td class="px-8 py-5 whitespace-nowrap text-center">

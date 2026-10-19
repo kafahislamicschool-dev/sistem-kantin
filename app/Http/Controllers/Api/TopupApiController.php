@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Services\EspayTopupService;
+use App\Services\IpaymuTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -22,8 +23,10 @@ use Illuminate\Support\Str;
  */
 class TopupApiController extends Controller
 {
-    public function __construct(private EspayTopupService $espay)
-    {
+    public function __construct(
+        private EspayTopupService $espay,
+        private IpaymuTopupService $ipaymu
+    ) {
     }
 
     // 1. Generate pembayaran (dipanggil aplikasi Android saat ortu klik Top Up).
@@ -91,7 +94,9 @@ class TopupApiController extends Controller
     {
         $result = $this->espay->handleInquiry($request->post());
 
-        $success = ($result['error_code'] ?? '1') === '0';
+        // Docs ESPAY: sukses = error_code "0000". Terima juga "0" demi
+        // kompatibilitas instalasi lama, tapi jangan pernah kirim yang lain.
+        $success = in_array((string) ($result['error_code'] ?? '1'), ['0000', '0'], true);
 
         return response()->json($result, $success ? 200 : 400);
     }
@@ -106,6 +111,28 @@ class TopupApiController extends Controller
         $success = ($result['error_code'] ?? '0001') === '0000';
 
         return response()->json($result, $success ? 200 : 400);
+    }
+
+    // 2c. CALLBACK iPaymu — ditembak server iPaymu setelah pelanggan membayar.
+    //     TANPA auth. Body bisa form-urlencoded atau JSON (tergantung setting
+    //     dashboard iPaymu), jadi keduanya diambil. Seluruh validasi
+    //     (signature, nominal, re-verify /transaction, idempotent) di service.
+    public function ipaymuNotification(Request $request)
+    {
+        $payload = $request->isJson()
+            ? (array) $request->json()->all()
+            : (array) $request->post();
+
+        // Raw body ikut dikirim: signature callback iPaymu bisa dihitung dari
+        // string body apa adanya (form-urlencoded), bukan hanya dari array hasil
+        // parse. Tanpa ini, verifikasi signature gagal untuk callback asli.
+        [$httpStatus, $body] = $this->ipaymu->handleNotification(
+            $payload,
+            $request->headers->all(),
+            (string) $request->getContent()
+        );
+
+        return response()->json($body, $httpStatus);
     }
 
     // 3. CEK STATUS (dipanggil aplikasi Android untuk verifikasi akhir).

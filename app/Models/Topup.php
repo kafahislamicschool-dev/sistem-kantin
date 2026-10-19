@@ -16,7 +16,7 @@ class Topup extends Model
         'user_id',    // Opsional, kalau lu pake ini di fitur topup manual kemarin
         'amount',
         'order_id',
-        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'espay'
+        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'espay' | 'ipaymu'
         'status',
         // Jejak audit keputusan admin (TOPUP MANUAL). Tidak diisi dari request
         // user; hanya diisi oleh ManualTopupService di sisi server.

@@ -20,7 +20,11 @@ function espayConfig(): void
 {
     config()->set('kantin.espay', [
         'comm_code' => 'SGWTESTMERCHANT',
+        // DUA kredensial berbeda (temuan live 2026-10-19): api_key untuk Embed
+        // Kit iframe, signature_key untuk REST API. Nilai sengaja dibedakan
+        // supaya tertukar-key langsung bikin test merah.
         'api_key' => 'testapikey123',
+        'signature_key' => 'testsigkey16char',
         'password' => 'testpassword',
         'is_production' => false,
         'api_url' => 'https://sandbox-api.espay.id',
@@ -68,10 +72,16 @@ function espayNotificationPayload(Topup $topup, string $key, ?string $sigOverrid
     ];
 }
 
-test('signature service: format ## upper sha256 valid', function () {
-    $expected = strtoupper(hash('sha256', strtoupper('##testapikey123##2026-10-19 10:00:00##ORD1##INQUIRY##')));
-    expect(EspaySignatureService::forTransaction('testapikey123', '2026-10-19 10:00:00', 'ORD1', 'INQUIRY'))
-        ->toBe($expected);
+test('signature service: string di-uppercase, hasil sha256 LOWERCASE', function () {
+    // TEMUAN LIVE 2026-10-19: hanya STRING yang di-uppercase. Hash akhirnya
+    // lowercase — uppercase hasil hash membuat SEMUA request REST ditolak
+    // `IRF Signature Error`. Test ini mengunci perilaku itu.
+    $expected = hash('sha256', strtoupper('##testsigkey16char##2026-10-19 10:00:00##ORD1##INQUIRY##'));
+    $actual = EspaySignatureService::forTransaction('testsigkey16char', '2026-10-19 10:00:00', 'ORD1', 'INQUIRY');
+
+    expect($actual)->toBe($expected)
+        ->and($actual)->toBe(strtolower($actual))
+        ->and(strlen($actual))->toBe(64);
 });
 
 test('signature verify menolak signature kosong / salah', function () {
@@ -131,14 +141,18 @@ test('inquiry valid: signature ok, amount match DB', function () {
     ]);
 
     $rqDatetime = now()->format('Y-m-d H:i:s');
-    $sig = EspaySignatureService::forTransaction('testapikey123', $rqDatetime, $topup->order_id, 'INQUIRY');
+    $sig = EspaySignatureService::forTransaction('testsigkey16char', $rqDatetime, $topup->order_id, 'INQUIRY');
 
     $this->postJson('/api/topup/espay/inquiry', [
         'rq_uuid' => 'uuid-1', 'rq_datetime' => $rqDatetime,
         'password' => 'testpassword', 'comm_code' => 'SGWTESTMERCHANT',
         'order_id' => $topup->order_id, 'signature' => $sig,
-    ])->assertOk()->assertJsonPath('error_code', '0')
-        ->assertJsonPath('amount', '50000.00');
+    ])->assertOk()->assertJsonPath('error_code', '0000')
+        ->assertJsonPath('amount', '50000.00')
+        // Docs Inquiry Transaction: rq_uuid & rs_datetime WAJIB ada di response,
+        // tanpa itu halaman ESPAY menampilkan "Inquiry failed".
+        ->assertJsonPath('rq_uuid', 'uuid-1')
+        ->assertJsonStructure(['rs_datetime', 'ccy', 'description', 'trx_date']);
 });
 
 test('inquiry menolak signature invalid / amount manipulasi', function () {
@@ -154,7 +168,8 @@ test('inquiry menolak signature invalid / amount manipulasi', function () {
         'rq_uuid' => 'u', 'rq_datetime' => now()->format('Y-m-d H:i:s'),
         'comm_code' => 'SGWTESTMERCHANT', 'order_id' => $topup->order_id,
         'signature' => 'invalidsig',
-    ])->assertStatus(400)->assertJsonPath('error_code', '1');
+    ])->assertStatus(400)->assertJsonPath('error_code', '0014')
+        ->assertJsonPath('rq_uuid', 'u');
 });
 
 test('notification sukses: saldo naik sekali, WalletLog tercatat, idempotent', function () {
@@ -173,7 +188,7 @@ test('notification sukses: saldo naik sekali, WalletLog tercatat, idempotent', f
         ]),
     ]);
 
-    $payload = espayNotificationPayload($topup, 'testapikey123');
+    $payload = espayNotificationPayload($topup, 'testsigkey16char');
 
     $this->postJson('/api/topup/espay/notification', $payload)
         ->assertOk()->assertJsonPath('error_code', '0000');
@@ -183,7 +198,7 @@ test('notification sukses: saldo naik sekali, WalletLog tercatat, idempotent', f
         ->and(WalletLog::where('description', 'like', '%Espay%')->count())->toBe(1);
 
     // DOUBLE CALLBACK → saldo TIDAK naik lagi (idempotent, tetap balas sukses).
-    $payload2 = espayNotificationPayload($topup, 'testapikey123');
+    $payload2 = espayNotificationPayload($topup, 'testsigkey16char');
     $this->postJson('/api/topup/espay/notification', $payload2)
         ->assertOk()->assertJsonPath('error_code', '0000');
 
@@ -201,11 +216,11 @@ test('notification ditolak: signature invalid / amount mismatch / status belum S
     ]);
 
     // 1) Signature invalid.
-    $bad = espayNotificationPayload($topup, 'testapikey123', sigOverride: 'bogus');
+    $bad = espayNotificationPayload($topup, 'testsigkey16char', sigOverride: 'bogus');
     $this->postJson('/api/topup/espay/notification', $bad)->assertStatus(400);
 
     // 2) Amount mismatch (manipulasi nominal).
-    $tamper = espayNotificationPayload($topup, 'testapikey123');
+    $tamper = espayNotificationPayload($topup, 'testsigkey16char');
     $tamper['amount'] = '999999.00';
     $this->postJson('/api/topup/espay/notification', $tamper)->assertStatus(400);
 
@@ -215,7 +230,7 @@ test('notification ditolak: signature invalid / amount mismatch / status belum S
             'error_code' => '0000', 'error_message' => 'Success', 'tx_status' => 'IP',
         ]),
     ]);
-    $notSettled = espayNotificationPayload($topup, 'testapikey123');
+    $notSettled = espayNotificationPayload($topup, 'testsigkey16char');
     $this->postJson('/api/topup/espay/notification', $notSettled)->assertStatus(400);
 
     expect((float) $anak->fresh()->wallet_balance)->toBe(10000.0)
@@ -233,7 +248,7 @@ test('notification fail-closed saat verifikasi status ke Espay gagal', function 
 
     Http::fake(['sandbox-api.espay.id/*' => Http::response(null, 500)]);
 
-    $payload = espayNotificationPayload($topup, 'testapikey123');
+    $payload = espayNotificationPayload($topup, 'testsigkey16char');
     $this->postJson('/api/topup/espay/notification', $payload)->assertStatus(400);
 
     expect((float) $anak->fresh()->wallet_balance)->toBe(10000.0);
@@ -253,4 +268,38 @@ test('checkStatus menolak order milik orang lain (anti enumerasi)', function () 
     $this->actingAs($ortuA, 'sanctum')
         ->getJson('/api/topup/status/TOPUP-PRIVATE')
         ->assertStatus(404);
+});
+
+test('REST API memakai signature_key, BUKAN api_key (regresi IRF 2026-10-19)', function () {
+    // Bug live: api_key (32 char, untuk Embed Kit iframe) dipakai untuk REST API
+    // → SEMUA request ditolak `IRF Signature Error`. Test ini mengunci pemisahan
+    // dua kredensial itu: signature yang dikirim ke Espay HARUS diturunkan dari
+    // signature_key, dan signature dari api_key harus DITOLAK.
+    espayConfig();
+    [$ortu, $anak] = espayOrtuAnak();
+    $topup = Topup::create([
+        'student_id' => $anak->id, 'parent_id' => $ortu->id,
+        'order_id' => 'TOPUP-TEST-TWOKEYS', 'amount' => 50000,
+        'payment_method' => 'espay', 'status' => 'pending',
+    ]);
+
+    $rqDatetime = now()->format('Y-m-d H:i:s');
+    $sigFromKitKey = EspaySignatureService::forTransaction('testapikey123', $rqDatetime, $topup->order_id, 'INQUIRY');
+    $sigFromSigKey = EspaySignatureService::forTransaction('testsigkey16char', $rqDatetime, $topup->order_id, 'INQUIRY');
+
+    expect($sigFromKitKey)->not->toBe($sigFromSigKey);
+
+    $base = [
+        'rq_uuid' => 'uuid-twokeys', 'rq_datetime' => $rqDatetime,
+        'password' => 'testpassword', 'comm_code' => 'SGWTESTMERCHANT',
+        'order_id' => $topup->order_id,
+    ];
+
+    // signature dari api_key → ditolak
+    $this->postJson('/api/topup/espay/inquiry', $base + ['signature' => $sigFromKitKey])
+        ->assertStatus(400)->assertJsonPath('error_code', '0014');
+
+    // signature dari signature_key → diterima
+    $this->postJson('/api/topup/espay/inquiry', $base + ['signature' => $sigFromSigKey])
+        ->assertOk()->assertJsonPath('error_code', '0000');
 });

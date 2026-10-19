@@ -21,10 +21,29 @@ return [
     'espay' => [
         'comm_code' => env('ESPAY_COMM_CODE'),
         'api_key' => env('ESPAY_API_KEY'),
+        // TEMUAN LIVE 2026-10-19: Espay memakai DUA kredensial berbeda.
+        //  - api_key       (32 char) → Embed Kit iframe (SHA1 paymentId+'590'+key).
+        //  - signature_key (16 char) → signature REST API (##KEY##rq##order##MODE##).
+        // Memakai api_key untuk REST API menghasilkan "IRF Signature Error"
+        // pada SEMUA request, termasuk Check Payment Status.
+        'signature_key' => env('ESPAY_SIGNATURE_KEY'),
         'password' => env('ESPAY_PASSWORD'),
         'is_production' => env('ESPAY_IS_PRODUCTION', false),
         'api_url' => env('ESPAY_API_URL', 'https://sandbox-api.espay.id'),
         'kit_url' => env('ESPAY_KIT_URL', 'https://sandbox-kit.espay.id'),
+    ],
+
+    // Payment gateway iPayMu (top-up online, gateway kedua) — ditambah 2026-10-19.
+    // Mode sandbox dulu; production tinggal swap VA + API key (signature spec sama).
+    // SEC: sama dengan espay — bila VA/API key kosong, pembayaran online dinonaktifkan.
+    'ipaymu' => [
+        'va' => env('IPAYMU_VA'),
+        'api_key' => env('IPAYMU_API_KEY'),
+        'is_production' => env('IPAYMU_IS_PRODUCTION', false),
+        'api_url' => env('IPAYMU_API_URL', 'https://sandbox.ipaymu.com/api/v2'),
+        'callback_url' => env('IPAYMU_CALLBACK_URL'),
+        'return_url' => env('IPAYMU_RETURN_URL'),
+        'cancel_url' => env('IPAYMU_CANCEL_URL'),
     ],
 
     // reCAPTCHA login

@@ -8,6 +8,7 @@ use App\Models\WalletLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Integrasi ESPAY Payment Gateway untuk topup online (menggantikan Midtrans).
@@ -29,8 +30,23 @@ use Illuminate\Support\Facades\Log;
  */
 class EspayTopupService
 {
-    /** Signature key dari config. */
+    /**
+     * Signature key untuk REST API (16 char). BUKAN api_key.
+     *
+     * TEMUAN LIVE 2026-10-19: api_key (32 char) hanya untuk Embed Kit iframe;
+     * REST API memakai "Signature" key terpisah (16 char). Memakai api_key di
+     * sini membuat semua request REST ditolak `IRF Signature Error`.
+     * Fallback ke api_key hanya agar instalasi lama tidak langsung mati.
+     */
     private function key(): string
+    {
+        $sig = (string) config('kantin.espay.signature_key');
+
+        return $sig !== '' ? $sig : (string) config('kantin.espay.api_key');
+    }
+
+    /** API key Embed Kit iframe (32 char) — dipakai halaman pembayaran. */
+    private function kitKey(): string
     {
         return (string) config('kantin.espay.api_key');
     }
@@ -48,10 +64,9 @@ class EspayTopupService
     /** Pembayaran online siap dipakai? (fail-closed) */
     public function available(): bool
     {
-        return config('kantin.espay.comm_code') !== null
-            && config('kantin.espay.api_key') !== null
-            && config('kantin.espay.comm_code') !== ''
-            && config('kantin.espay.api_key') !== '';
+        return (string) config('kantin.espay.comm_code') !== ''
+            && (string) $this->kitKey() !== ''
+            && (string) $this->key() !== '';
     }
 
     /** Data yang dibutuhkan halaman topup untuk memuat Embed Kit. */
@@ -59,7 +74,7 @@ class EspayTopupService
     {
         return [
             'payment_id' => $topup->order_id,
-            'key' => $this->key(),
+            'key' => $this->kitKey(),
             'kit_url' => rtrim((string) config('kantin.espay.kit_url'), '/'),
         ];
     }
@@ -107,29 +122,41 @@ class EspayTopupService
 
         $amount = number_format((float) $topup->amount, 2, '.', '');
 
-        return [
-            'error_code' => '0',
+        // Docs Inquiry Transaction: response WAJIB mengembalikan rq_uuid &
+        // rs_datetime, dan error_code sukses adalah "0000" (4 digit) — bukan
+        // "0". Tanpa dua field itu ESPAY menampilkan "Inquiry failed" di
+        // halaman pembayaran meski kita menjawab HTTP 200.
+        return $this->inquiryEnvelope($data, [
+            'error_code' => '0000',
             'error_message' => 'Success',
             'order_id' => $topup->order_id,
             'amount' => $amount,
             'ccy' => 'IDR',
-            'description' => 'Top-Up Saldo Kantin - ' . ($topup->student->name ?? 'Siswa'),
+            // max length 32 sesuai docs → potong agar tidak ditolak.
+            'description' => Str::limit('Top-Up Saldo Kantin - ' . ($topup->student->name ?? 'Siswa'), 32, ''),
             'trx_date' => $topup->created_at?->format('Y-m-d H:i:s') ?? now()->format('Y-m-d H:i:s'),
             'signature' => '',
-        ];
+        ]);
+    }
+
+    /**
+     * Bungkus payload inquiry dengan field wajib versi docs ESPAY.
+     * Negatif response di docs hanya berisi rq_uuid + rs_datetime + error.
+     */
+    private function inquiryEnvelope(array $data, array $payload): array
+    {
+        return array_merge([
+            'rq_uuid' => (string) ($data['rq_uuid'] ?? ''),
+            'rs_datetime' => now()->setTimezone('Asia/Jakarta')->format('c'),
+        ], $payload);
     }
 
     private function inquiryError(array $data, string $message): array
     {
-        return [
-            'error_code' => '1',
+        return $this->inquiryEnvelope($data, [
+            'error_code' => '0014',
             'error_message' => $message,
-            'order_id' => (string) ($data['order_id'] ?? ''),
-            'amount' => '',
-            'ccy' => '',
-            'description' => '',
-            'trx_date' => '',
-        ];
+        ]);
     }
 
     /**

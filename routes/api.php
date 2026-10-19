@@ -48,3 +48,15 @@ Route::post('/topup/espay/notification', [TopupApiController::class, 'notificati
 //    nominal & status transaksi tidak bisa diintip siapa pun (enum order_id).
 Route::get('/topup/status/{order_id}', [TopupApiController::class, 'checkStatus'])
     ->middleware(['auth:sanctum', 'throttle:20,1']);
+
+/*
+|--------------------------------------------------------------------------
+| API IPAYMU (TOP-UP SALDO) — gateway ketiga, ditambah 2026-10-19
+|--------------------------------------------------------------------------
+*/
+
+// CALLBACK / WEBHOOK iPaymu. TANPA auth (dipanggil server iPaymu).
+// Validasi signature callback + nominal + RE-VERIFIKASI /transaction
+// dilakukan di IpaymuTopupService (fail-closed, idempotent).
+Route::post('/topup/ipaymu/notification', [TopupApiController::class, 'ipaymuNotification'])
+    ->middleware('throttle:60,1');
