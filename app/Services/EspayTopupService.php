@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Models\WalletLog;
+use App\Services\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -289,6 +290,13 @@ class EspayTopupService
             Log::info('Espay topup sukses & saldo masuk.', [
                 'order_id' => $locked->order_id,
                 'student_id' => $student->id,
+            ]);
+
+            // TRACKING LOG: topup gateway (ringkas — bukti lengkap ada di gateway).
+            ActivityLogger::recordMoney('topup_gateway', $student, $amount, $oldBalance, $newBalance, [
+                'description' => 'Top Up Online via Espay',
+                'payment_method' => 'espay',
+                'reference' => $locked->order_id,
             ]);
 
             return true;

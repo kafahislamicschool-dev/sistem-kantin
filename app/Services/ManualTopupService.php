@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Models\WalletLog;
+use App\Services\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -114,7 +115,12 @@ class ManualTopupService
         }
     }
 
-    /** Log aktivitas aplikasi (tanpa data sensitif). */
+    /**
+     * Log aktivitas aplikasi.
+     *
+     * Sebelumnya hanya Log::info() ke file (tidak bisa difilter/di-export).
+     * Sekarang juga ditulis ke activity_logs supaya bisa diaudit per periode.
+     */
     private function logActivity(string $event, Topup $topup, int $actorId, array $context = []): void
     {
         Log::info('topup.activity', array_merge([
@@ -125,5 +131,30 @@ class ManualTopupService
             'actor_user_id' => $actorId,
             'status' => $topup->status,
         ], $context));
+
+        $student = Student::find($topup->student_id);
+
+        if (! $student) {
+            return;
+        }
+
+        $kind = match ($event) {
+            'TOPUP_APPROVED' => 'topup_approve',
+            'TOPUP_REJECTED' => 'topup_reject',
+            default => 'topup_' . strtolower($event),
+        };
+
+        ActivityLogger::recordMoney(
+            $kind,
+            $student,
+            (float) $topup->amount,
+            (float) ($context['last_balance'] ?? $student->wallet_balance),
+            (float) ($context['new_balance'] ?? $student->wallet_balance),
+            [
+                'description' => 'Topup manual ' . $topup->order_id . ' — ' . $topup->status,
+                'payment_method' => $topup->payment_method ?: 'manual',
+                'reference' => $topup->order_id,
+            ]
+        );
     }
 }

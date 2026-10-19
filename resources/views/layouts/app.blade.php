@@ -125,6 +125,10 @@
                             <svg class="w-5 h-5 {{ request()->routeIs('topups.*') ? 'text-[#1A9BD5]' : 'text-white/70' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                             Dana Top-Up Masuk
                         </a>
+                        <a href="{{ route('activity-logs.index') }}" class="menu-item flex items-center gap-3 px-4 py-3 rounded-xl font-bold {{ request()->routeIs('activity-logs.*') ? 'bg-white text-[#1A9BD5] shadow-lg shadow-black/10 translate-x-1' : 'text-white/80 hover:bg-white/10 hover:text-white' }}">
+                            <svg class="w-5 h-5 {{ request()->routeIs('activity-logs.*') ? 'text-[#1A9BD5]' : 'text-white/70' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            Tracking Log
+                        </a>
                         <a href="{{ route('transactions.index') }}" class="menu-item flex items-center gap-3 px-4 py-3 rounded-xl font-bold {{ request()->routeIs('transactions.*') ? 'bg-white text-[#1A9BD5] shadow-lg shadow-black/10 translate-x-1' : 'text-white/80 hover:bg-white/10 hover:text-white' }}">
                             <svg class="w-5 h-5 {{ request()->routeIs('transactions.*') ? 'text-[#1A9BD5]' : 'text-white/70' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                             Laporan Penjualan

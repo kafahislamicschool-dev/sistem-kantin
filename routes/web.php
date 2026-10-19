@@ -117,6 +117,11 @@ Route::middleware('auth')->group(function () {
         Route::post('topups/{topup}/approve', [TopupController::class, 'approve'])->name('topups.approve');
         Route::post('topups/{topup}/reject', [TopupController::class, 'reject'])->name('topups.reject');
 
+        // G.3 TRACKING LOG — admin only (jejak aktivitas & aliran dana).
+        Route::get('activity-logs', [\App\Http\Controllers\ActivityLogController::class, 'index'])->name('activity-logs.index');
+        Route::get('activity-logs/export', [\App\Http\Controllers\ActivityLogController::class, 'export'])->name('activity-logs.export');
+        Route::get('activity-logs/{activityLog}', [\App\Http\Controllers\ActivityLogController::class, 'show'])->name('activity-logs.show');
+
         // H. Integrasi & Sinkronisasi DB Luar (PPDB)
         Route::prefix('integrations')->name('integrations.')->group(function () {
             Route::get('/', [IntegrationController::class, 'index'])->name('index');

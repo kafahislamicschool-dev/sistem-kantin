@@ -229,6 +229,20 @@ class PosController extends Controller
                     'description'  => 'Jajan di Kantin (Ref: ' . $newTransaction->invoice_code . ')'
                 ]);
 
+                // TRACKING LOG: pembayaran POS (uang keluar dari dompet siswa).
+                \App\Services\ActivityLogger::recordMoney(
+                    'pos_pay',
+                    $student,
+                    -1 * $serverTotal,
+                    $oldBalance,
+                    (float) $student->wallet_balance,
+                    [
+                        'description' => 'Pembayaran POS ' . $newTransaction->invoice_code,
+                        'payment_method' => 'pos',
+                        'reference' => $newTransaction->invoice_code,
+                    ]
+                );
+
                 // D. Simpan Detail Barang, Modal, & Potong Stok (harga dari SERVER).
             // Sumber kebenaran = angka PER UNIT (harga jual & modal per barang);
             // `subtotal` hanya cache turunan qty x harga jual per unit.

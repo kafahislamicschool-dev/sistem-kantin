@@ -86,6 +86,11 @@ class StudentController extends Controller
                 'new_balance' => $initialBalance,
                 'description' => 'Saldo awal saat pendaftaran siswa oleh user ID ' . (auth()->id() ?? 'system'),
             ]);
+
+            \App\Services\ActivityLogger::recordMoney('wallet_adjust', $student, $initialBalance, 0, $initialBalance, [
+                'description' => 'Saldo awal saat pendaftaran siswa',
+                'payment_method' => 'manual',
+            ]);
         }
 
         return redirect()->route('students.index')->with('success', 'Siswa Berhasil Didaftarkan!');
@@ -177,6 +182,20 @@ class StudentController extends Controller
                 'new_balance' => $student->wallet_balance,
                 'description' => 'Top Up Manual oleh Admin'
             ]);
+
+            // TRACKING LOG: topup manual admin WAJIB tercatat penuh
+            // (siapa, nominal, saldo sebelum/sesudah, flag keluarga sendiri).
+            \App\Services\ActivityLogger::recordMoney(
+                'topup_manual',
+                $student,
+                $amount,
+                $oldBalance,
+                (float) $student->wallet_balance,
+                [
+                    'description' => 'Top Up Manual oleh Admin',
+                    'payment_method' => 'manual',
+                ]
+            );
         });
 
         return back()->with('success', 'Top Up Sebesar Rp ' . number_format($amount, 0, ',', '.') . ' Berhasil!');
@@ -314,6 +333,11 @@ class StudentController extends Controller
                         'last_balance' => 0,
                         'new_balance' => $saldo,
                         'description' => 'Saldo awal via import CSV (NIS: ' . $nis . ') oleh user ID ' . (auth()->id() ?? 'system'),
+                    ]);
+
+                    \App\Services\ActivityLogger::recordMoney('wallet_adjust', $student, (float) $saldo, 0, (float) $saldo, [
+                        'description' => 'Saldo awal via import CSV (NIS: ' . $nis . ')',
+                        'payment_method' => 'import',
                     ]);
                 }
 

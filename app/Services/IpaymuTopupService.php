@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Models\WalletLog;
+use App\Services\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -469,6 +470,13 @@ class IpaymuTopupService
                 'trx_id' => $trxId,
                 'amount' => $amount,
                 'new_balance' => $newBalance,
+            ]);
+
+            // TRACKING LOG: topup gateway (ringkas — bukti lengkap ada di gateway).
+            ActivityLogger::recordMoney('topup_gateway', $student, $amount, $oldBalance, $newBalance, [
+                'description' => 'Top Up Online via iPaymu',
+                'payment_method' => 'ipaymu',
+                'reference' => $locked->order_id,
             ]);
 
             return true;

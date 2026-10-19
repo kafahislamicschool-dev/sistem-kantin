@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WalletLog;
+use App\Services\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Exception;
 
@@ -110,6 +111,20 @@ class TransactionService
                 'new_balance' => $student->wallet_balance,
                 'description' => 'Jajan Invoice ' . $transaction->invoice_code
             ]);
+
+            // TRACKING LOG: pembayaran transaksi (uang keluar dari dompet).
+            ActivityLogger::recordMoney(
+                'pos_pay',
+                $student,
+                -1 * (float) $totalAmount,
+                $oldBalance,
+                (float) $student->wallet_balance,
+                [
+                    'description' => 'Pembayaran ' . $transaction->invoice_code,
+                    'payment_method' => 'kantin',
+                    'reference' => $transaction->invoice_code,
+                ]
+            );
 
             return $transaction;
         });

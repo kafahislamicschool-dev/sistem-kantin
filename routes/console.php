@@ -14,3 +14,10 @@ Schedule::command('kantin:purge-claim-logs --days=180')
     ->dailyAt('02:30')
     ->withoutOverlapping()
     ->onOneServer();
+
+// Retensi Tracking Log: 1 tahun. Jejak uang disimpan lama, tapi tidak selamanya.
+// Tanpa jadwal, activity_logs tumbuh tanpa batas dan query filter makin lambat.
+Schedule::command('kantin:purge-activity-logs --days=365')
+    ->dailyAt('02:45')
+    ->withoutOverlapping()
+    ->onOneServer();
