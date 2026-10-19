@@ -40,6 +40,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Alias middleware custom (fail-closed) untuk area orang tua.
         $middleware->alias([
             'is_parent' => \App\Http\Middleware\IsParent::class,
+            // SEC (Tahap 1): penjaga area POS — hanya admin & kasir (fail-closed).
+            'pos_access' => \App\Http\Middleware\EnsurePosAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

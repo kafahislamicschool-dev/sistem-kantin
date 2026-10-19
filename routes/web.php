@@ -135,9 +135,18 @@ Route::middleware('auth')->group(function () {
     */
 
     // I. System Kantin (Mesin Kasir POS)
-    Route::prefix('pos')->name('pos.')->group(function () {
+    // SEC (Tahap 1, 2026-10-19): SELURUH /pos/* dikunci ke admin+kasir.
+    // Sebelumnya grup ini hanya `auth`, jadi akun portal orang tua bisa
+    // menembak POST /pos/pay dan memotong saldo siswa dengan menebak kartu.
+    Route::prefix('pos')->name('pos.')->middleware('pos_access')->group(function () {
         Route::get('/', [PosController::class, 'index'])->name('index');
-        Route::post('/pay', [PosController::class, 'store'])->name('pay');
+
+        // Throttle per-IP 30/menit (anti-spam) + rate limiter per-kartu di
+        // PosController::store (anti brute-force 4 digit).
+        Route::post('/pay', [PosController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('pay');
+
         Route::get('/print/{transaction}', [PosController::class, 'printReceipt'])->name('print');
     });
 

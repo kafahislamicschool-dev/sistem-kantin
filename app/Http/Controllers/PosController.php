@@ -11,11 +11,24 @@ use App\Models\WalletLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Carbon\Carbon; // 🔥 Wajib ada buat ngecek tanggal hari ini
 
 class PosController extends Controller
 {
+    /**
+     * SEC (Tahap 1, 2026-10-19): batas percobaan per KARTU per menit.
+     *
+     * `nfc_card_id` hanya 4 digit (10.000 kombinasi). Tanpa batas per kartu,
+     * satu kasir bisa menebak kartu siswa lain terus-menerus dan memotong
+     * saldo mereka. Throttle per-IP (30/menit) di routes/web.php TIDAK cukup
+     * karena satu mesin kasir bisa dipakai bergantian / banyak request dalam
+     * menit yang sama masih bisa menebak puluhan kartu.
+     */
+    public const MAX_ATTEMPTS_PER_CARD = 10;
+
     public function index()
     {
         $products = Product::where('stock', '>', 0)->get();
@@ -26,7 +39,10 @@ class PosController extends Controller
     {
         // 1. VALIDASI INPUT
         $validator = Validator::make($request->all(), [
-            'nfc_card_id'  => 'required|string',
+            // SEC (Tahap 1): dibatasi ketat — kartu kantin hanya 4 digit.
+            // max:32 mencegah payload raksasa dipakai untuk fingerprint
+            // limiter / query pencarian.
+            'nfc_card_id'  => 'required|string|max:32',
             'cart'         => 'required|array',
             'total_amount' => 'required|numeric|min:1'
         ]);
@@ -67,6 +83,31 @@ class PosController extends Controller
             ->values()->all();
 
         // 2. CEK DATA SISWA BERDASARKAN KARTU (Sambil narik data Kelasnya)
+        //
+        // SEC (Tahap 1): rate limiter per kartu DINAIKKAN SEBELUM lookup,
+        // supaya percobaan kartu yang TIDAK dikenal (404) tetap ikut dihitung
+        // — kalau dihitung hanya saat sukses, brute-force 4 digit justru lolos
+        // (semua tebakan salah = tidak pernah kena limit).
+        $cardKey = 'pos-card:' . Str::lower(trim((string) $request->nfc_card_id));
+
+        if (RateLimiter::tooManyAttempts($cardKey, self::MAX_ATTEMPTS_PER_CARD)) {
+            $retryAfter = RateLimiter::availableIn($cardKey);
+
+            Log::warning('POS: rate limit per kartu terlampaui', [
+                'card'       => Str::mask(Str::lower(trim((string) $request->nfc_card_id)), '*', 0, -2),
+                'cashier_id' => $request->user()?->id,
+                'ip'         => $request->ip(),
+                'retry_after'=> $retryAfter,
+            ]);
+
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Terlalu banyak percobaan kartu ini. Coba lagi dalam ' . $retryAfter . ' detik.',
+            ], 429)->header('Retry-After', (string) $retryAfter);
+        }
+
+        RateLimiter::hit($cardKey, 60);
+
         $student = Student::with('schoolClass')->where('nfc_card_id', $request->nfc_card_id)->first();
         if (!$student) {
             return response()->json(['status' => 'error', 'message' => 'Kartu Tidak Dikenal!'], 404);
