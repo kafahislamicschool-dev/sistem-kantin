@@ -46,19 +46,20 @@
 
                         {{-- LANJUTKAN: buka ulang QRIS/VA yang SAMA. Tanpa tombol ini
                              ortu yang menekan "kembali" kehilangan tagihannya. --}}
-                        @if($topup->canResumePayment())
-                            <a href="{{ route('parent.topup.resume', $topup) }}"
-                               class="tap mt-3 inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-sky-600 text-white text-xs font-black uppercase tracking-wider active:scale-[0.98] transition">
-                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-                                Lanjutkan Pembayaran
-                            </a>
-                        @else
-                            {{-- Jujur: tagihan lama tidak punya tautan tersimpan. --}}
-                            <p class="mt-2 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
-                                Tautan pembayaran tagihan ini tidak tersimpan (dibuat sebelum fitur
-                                lanjut-bayar ada). Tunggu sampai tagihan ditutup otomatis, lalu buat tagihan baru.
+                        {{-- SELALU tampil tombolnya. Bila tautan belum tersimpan
+                             (tagihan lama), server akan membangkitkan ulang saat
+                             tombol ditekan. Menyembunyikan tombol membuat ortu
+                             kehilangan satu-satunya jalan ke halaman bayar. --}}
+                        <a href="{{ route('parent.topup.resume', $topup) }}"
+                           class="tap mt-3 inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-sky-600 text-white text-xs font-black uppercase tracking-wider active:scale-[0.98] transition">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+                            Lanjutkan Pembayaran
+                        </a>
+                        @unless($topup->canResumePayment())
+                            <p class="mt-2 text-[11px] font-medium text-gray-500">
+                                Tautan bayar tagihan ini akan disiapkan otomatis oleh sistem saat tombol ditekan.
                             </p>
-                        @endif
+                        @endunless
                     @else
                         <p class="text-xs font-bold text-sky-800">
                             Tagihan ini sudah lewat masa berlaku dan akan ditutup otomatis.

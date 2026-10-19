@@ -9,6 +9,7 @@ use App\Models\Topup;
 use App\Services\IpaymuTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -313,13 +314,28 @@ class ParentDashboardController extends Controller
                     . 'Silakan buat tagihan baru.');
         }
 
+        // Tagihan lama (dibuat sebelum kolom payment_url ada) tidak punya
+        // tautan tersimpan. Daripada menyuruh ortu menunggu 24 jam lalu
+        // membuang tagihannya, kita BANGKITKAN ULANG tautannya:
+        //  - Espay: URL iframe dibangun dari order_id + key, tanpa API call.
+        //  - iPaymu: minta sesi bayar untuk referenceId yang SAMA.
+        // referenceId tetap order_id, jadi callback & anti-replay tetap
+        // mengenali tagihan ini — saldo tidak bisa masuk dua kali.
         if (! $topup->canResumePayment()) {
-            return redirect()->route('parent.topup.history')
-                ->with('error', 'Tagihan ' . $topup->order_id . ' dibuat sebelum fitur ini ada, '
-                    . 'sehingga tautan pembayarannya tidak tersimpan. '
-                    . 'Silakan tunggu tagihan ditutup otomatis ('
-                    . ($topup->expiresAt()?->format('d M Y H:i') ?? '-')
-                    . ') lalu buat tagihan baru.');
+            $rebuilt = $this->rebuildPaymentUrl($topup);
+
+            if ($rebuilt === null) {
+                return redirect()->route('parent.topup.history')
+                    ->with('error', 'Tautan pembayaran tagihan ' . $topup->order_id
+                        . ' tidak bisa dibuka ulang saat ini. Silakan coba lagi beberapa saat, '
+                        . 'atau tunggu tagihan ditutup otomatis ('
+                        . ($topup->expiresAt()?->format('d M Y H:i') ?? '-') . ').');
+            }
+
+            $topup->payment_url = $rebuilt['url'];
+            $topup->gateway_session_id = $rebuilt['session_id'] ?? $topup->gateway_session_id;
+            $topup->save();
+            $topup->refresh();
         }
 
         // Espay memakai halaman iframe internal, iPaymu redirect keluar.
@@ -332,6 +348,48 @@ class ParentDashboardController extends Controller
         }
 
         return redirect()->away($topup->payment_url);
+    }
+
+    /**
+     * Bangkitkan ulang URL pembayaran untuk tagihan yang tautannya hilang.
+     *
+     * @return array{url:string,session_id:?string}|null null bila gagal.
+     */
+    private function rebuildPaymentUrl(Topup $topup): ?array
+    {
+        if ($topup->payment_method === 'espay') {
+            $kitBase = rtrim((string) config('kantin.espay.kit_url'), '/');
+            $key = (string) config('kantin.espay.api_key');
+
+            if ($kitBase === '' || $key === '') {
+                Log::warning('rebuildPaymentUrl: kredensial Espay kosong.', [
+                    'order_id' => $topup->order_id,
+                ]);
+
+                return null;
+            }
+
+            $signature = strtoupper(sha1($topup->order_id . '590' . $key));
+
+            return [
+                'url' => $kitBase
+                    . '/plugin/merchantkey/'
+                    . '?signature=' . urlencode($signature)
+                    . '&domain=' . urlencode(request()->getHost())
+                    . '&' . http_build_query([
+                        'key' => $key,
+                        'paymentId' => $topup->order_id,
+                        'backUrl' => route('parent.topup.history'),
+                    ]),
+                'session_id' => null,
+            ];
+        }
+
+        if ($topup->payment_method === 'ipaymu') {
+            return app(IpaymuTopupService::class)->resumePayment($topup);
+        }
+
+        return null;
     }
 
     /**

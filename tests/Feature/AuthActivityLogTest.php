@@ -23,7 +23,7 @@ class AuthActivityLogTest extends TestCase
     {
         // /login sengaja dikunci untuk staf (role NULL/parent ditolak), jadi
         // fixture harus ber-role kasir/admin agar jalur login benar teruji.
-        $user = User::factory()->create(['email' => 'admin@kantin.test', 'role' => 'kasir']);
+        $user = tap(User::factory()->create(['email' => 'admin@kantin.test']), fn ($u) => $u->forceFill(['role' => 'kasir'])->save());
 
         $this->post('/login', ['email' => 'admin@kantin.test', 'password' => 'password'])
             ->assertRedirect();
@@ -66,7 +66,7 @@ class AuthActivityLogTest extends TestCase
 
     public function test_logout_tercatat(): void
     {
-        $user = User::factory()->create(['role' => 'kasir']);
+        $user = tap(User::factory()->create(), fn ($u) => $u->forceFill(['role' => 'kasir'])->save());
 
         $this->actingAs($user)->post('/logout')->assertRedirect();
 
@@ -79,7 +79,7 @@ class AuthActivityLogTest extends TestCase
     public function test_akun_non_staf_ditolak_dan_tidak_dicatat_sebagai_login(): void
     {
         // Portal ortu punya pintu sendiri; /login harus menolak.
-        User::factory()->create(['email' => 'ortu@kantin.test', 'role' => 'parent']);
+        User::factory()->create(['email' => 'ortu@kantin.test']); // role default DB = parent
 
         $this->post('/login', ['email' => 'ortu@kantin.test', 'password' => 'password'])
             ->assertSessionHasErrors('email');
@@ -99,7 +99,8 @@ class AuthActivityLogTest extends TestCase
     {
         // Regresi: ActivityLogger tidak boleh melempar exception. Kalau log
         // gagal ditulis, proses login tetap harus jalan.
-        $user = User::factory()->create(['email' => 'tetap@kantin.test', 'role' => 'kasir']);
+        $user = User::factory()->create(['email' => 'tetap@kantin.test']);
+        $user->forceFill(['role' => 'kasir'])->save();
 
         Event::listen(\Illuminate\Auth\Events\Login::class, function () {
             throw new \RuntimeException('paksa gagal di listener lain');

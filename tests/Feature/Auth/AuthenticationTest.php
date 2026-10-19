@@ -9,9 +9,11 @@ test('login screen can be rendered', function () {
 });
 
 test('users can authenticate using the login screen', function () {
-    // SEC: /login hanya untuk staf sekolah; factory default tidak set role
-    // sehingga mewarisi default DB 'parent' (yang memang ditolak di /login).
-    $user = User::factory()->create(['role' => 'admin']);
+    // SEC: /login hanya untuk staf sekolah. `role` TIDAK ada di $fillable
+    // User, jadi create(['role' => ...]) diabaikan dan user tetap 'parent'.
+    // Role wajib diset lewat forceFill.
+    $user = User::factory()->create();
+    $user->forceFill(['role' => 'admin'])->save();
 
     $response = $this->post('/login', [
         'email' => $user->email,

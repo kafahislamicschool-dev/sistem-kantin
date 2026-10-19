@@ -6,6 +6,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,9 +21,30 @@ class ResumePaymentTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * Akun orang tua yang BENAR-BENAR berrole `parent`.
+     *
+     * PENTING: `role` sudah dikeluarkan dari $fillable User (pengerasan
+     * keamanan). Akibatnya create(['role' => 'parent']) DIABAIKAN — dan
+     * karena factory menyisipkan email_verified_at, akun hasil factory
+     * jatuh ke default DB 'parent' tapi tetap lolos verifikasi. Di sini
+     * role diset eksplisit lewat forceFill supaya tes tidak bergantung
+     * pada default kolom.
+     */
     private function ortu(): User
     {
-        return User::factory()->create(['role' => 'parent']);
+        $u = User::factory()->create();
+        $u->forceFill(['role' => 'parent', 'email_verified_at' => now()])->save();
+
+        return $u;
+    }
+
+    /** Pastikan kata sandi cocok apa pun setelan hashing di lingkungan tes. */
+    private function aturSandi(User $u): User
+    {
+        $u->forceFill(['password' => Hash::make('password')])->save();
+
+        return $u;
     }
 
     private function siswa(User $ortu): Student
@@ -77,7 +99,7 @@ class ResumePaymentTest extends TestCase
         $student = $this->siswa($ortu);
         $topup = $this->tagihan($student);
 
-        $this->actingAs($ortu)
+        $this->actingAs($this->aturSandi($ortu))
             ->get(route('parent.topup.resume', $topup))
             ->assertRedirect('https://my.ipaymu.com/payment/ABC123');
     }
@@ -88,14 +110,14 @@ class ResumePaymentTest extends TestCase
         $student = $this->siswa($pemilik);
         $topup = $this->tagihan($student);
 
-        $penyusup = User::factory()->create(['role' => 'parent']);
+        $penyusup = $this->ortu();
 
         $this->actingAs($penyusup)
             ->get(route('parent.topup.resume', $topup))
             ->assertForbidden();
     }
 
-    public function test_tagihan_lama_tanpa_url_menolak_dengan_pesan_jelas(): void
+    public function test_tagihan_lama_tanpa_url_dibangkitkan_ulang(): void
     {
         $ortu = $this->ortu();
         $student = $this->siswa($ortu);
@@ -104,10 +126,30 @@ class ResumePaymentTest extends TestCase
 
         $this->assertFalse($topup->fresh()->canResumePayment());
 
+        // iPaymu dimatikan (kredensial kosong) supaya tes tidak memanggil API
+        // sungguhan; jalur pembangkitan harus gagal dengan pesan yang jelas,
+        // BUKAN menyembunyikan tombolnya.
+        config(['kantin.ipaymu.va' => '', 'kantin.ipaymu.api_key' => '']);
+
         $this->actingAs($ortu)
             ->get(route('parent.topup.resume', $topup))
             ->assertRedirect(route('parent.topup.history'))
             ->assertSessionHas('error');
+    }
+
+    public function test_riwayat_tetap_menampilkan_tombol_untuk_tagihan_lama(): void
+    {
+        $ortu = $this->ortu();
+        $student = $this->siswa($ortu);
+        $topup = $this->tagihan($student, ['payment_url' => null]);
+
+        // Regresi: tombol pernah disembunyikan sehingga ortu kehilangan
+        // satu-satunya jalan ke halaman bayar.
+        $this->actingAs($ortu)
+            ->get(route('parent.topup.history'))
+            ->assertOk()
+            ->assertSee('Lanjutkan Pembayaran')
+            ->assertSee(route('parent.topup.resume', $topup), false);
     }
 
     public function test_tagihan_sudah_dibayar_tidak_bisa_dilanjutkan(): void

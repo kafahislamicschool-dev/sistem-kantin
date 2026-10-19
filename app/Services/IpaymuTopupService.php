@@ -94,6 +94,23 @@ class IpaymuTopupService
     // ------------------------------------------------------------------
 
     /**
+     * Ambil URL halaman bayar untuk tagihan yang SUDAH ada.
+     *
+     * Kenapa terpisah dari createPayment(): tagihan yang dibuat sebelum kolom
+     * payment_url ada tidak punya tautan tersimpan, sehingga ortu kehilangan
+     *QRIS/VA-nya. Daripada menyerah, kita minta iPaymu membuatkan sesi bayar
+     * untuk referenceId yang SAMA. referenceId tetap order_id, jadi callback,
+     * rekonsiliasi, dan anti-replay tetap mengenali tagihan ini sebagai
+     * tagihan yang sama — saldo tidak bisa masuk dua kali.
+     *
+     * @return array{url:string,session_id:?string}|null
+     */
+    public function resumePayment(Topup $topup): ?array
+    {
+        return $this->createPayment($topup);
+    }
+
+    /**
      * Buat pembayaran di iPaymu & kembalikan URL halaman bayar.
      *
      * @return array{url:string,session_id:?string}|null null bila gagal.

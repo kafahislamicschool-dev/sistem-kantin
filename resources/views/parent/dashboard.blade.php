@@ -70,18 +70,13 @@
                                     Saldo masuk otomatis setelah pembayaran terverifikasi. Tidak perlu konfirmasi ke admin.
                                 </p>
                                 {{-- Tombol utama: langsung ke QRIS/VA yang sama. --}}
-                                @if($unpaid->canResumePayment())
-                                    <a href="{{ route('parent.topup.resume', $unpaid) }}"
-                                       class="tap mt-3 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-600 text-white text-xs font-black uppercase tracking-wider shadow active:scale-[0.98] transition">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-                                        Lanjutkan Pembayaran
-                                    </a>
-                                @else
-                                    <a href="{{ route('parent.topup.history') }}"
-                                       class="tap mt-3 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-600 text-white text-xs font-black uppercase tracking-wider shadow active:scale-[0.98] transition">
-                                        Lihat Tagihan
-                                    </a>
-                                @endif
+                                {{-- Selalu ke halaman bayar. Tagihan lama yang tautannya
+                                     belum tersimpan akan dibangkitkan ulang oleh server. --}}
+                                <a href="{{ route('parent.topup.resume', $unpaid) }}"
+                                   class="tap mt-3 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-600 text-white text-xs font-black uppercase tracking-wider shadow active:scale-[0.98] transition">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+                                    Lanjutkan Pembayaran
+                                </a>
                             </div>
                         </div>
                     </div>
