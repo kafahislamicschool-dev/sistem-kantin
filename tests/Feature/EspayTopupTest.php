@@ -69,7 +69,7 @@ function espayNotificationPayload(Topup $topup, string $key, ?string $sigOverrid
 }
 
 test('signature service: format ## upper sha256 valid', function () {
-    $expected = hash('sha256', strtoupper('##testapikey123##2026-10-19 10:00:00##ORD1##INQUIRY##'));
+    $expected = strtoupper(hash('sha256', strtoupper('##testapikey123##2026-10-19 10:00:00##ORD1##INQUIRY##')));
     expect(EspaySignatureService::forTransaction('testapikey123', '2026-10-19 10:00:00', 'ORD1', 'INQUIRY'))
         ->toBe($expected);
 });

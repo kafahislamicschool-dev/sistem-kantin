@@ -22,7 +22,7 @@ class EspaySignatureService
     {
         $raw = '##' . implode('##', $params) . '##';
 
-        return hash('sha256', strtoupper($raw));
+        return strtoupper(hash('sha256', strtoupper($raw)));
     }
 
     /** Signature untuk INQUIRY & PAYMENTREPORT. */
@@ -41,6 +41,6 @@ class EspaySignatureService
             return false;
         }
 
-        return hash_equals(self::generate($params), strtolower((string) $given));
+        return hash_equals(self::generate($params), strtoupper((string) $given));
     }
 }
