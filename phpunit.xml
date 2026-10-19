@@ -18,7 +18,17 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <!-- Pisahkan semua cache framework dari produksi: tanpa ini Laravel memuat
+             bootstrap/cache/config.php (APP_ENV=production, DB=kantin_production). -->
+        <env name="APP_CONFIG_CACHE" value="/tmp/kantin-test/config.php"/>
+        <env name="APP_ROUTES_CACHE" value="/tmp/kantin-test/routes-v7.php"/>
+        <env name="APP_EVENTS_CACHE" value="/tmp/kantin-test/events.php"/>
+        <env name="APP_SERVICES_CACHE" value="/tmp/kantin-test/services.php"/>
+        <!-- Log tes jangan menulis ke storage/logs/laravel.log produksi. -->
+        <env name="LOG_CHANNEL" value="stderr" force="true"/>
+        <env name="LOG_LEVEL" value="debug" force="true"/>
+
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <!-- Jangan pernah memakai kredensial reCAPTCHA produksi saat test. -->

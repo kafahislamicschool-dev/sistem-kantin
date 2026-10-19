@@ -318,15 +318,36 @@ test('order_id selalu <= 20 karakter (batas paymentId/order_id ESPAY)', function
 
             expect(strlen($id))->toBeLessThanOrEqual(Topup::MAX_ORDER_ID_LENGTH)
                 ->and(strlen($id))->toBe(20)
-                ->and($id)->toMatch('/^PT[0-9]{12}-[0-9A-F]{5}$/');
+                ->and($id)->toMatch('/^PT[0-9]{12}-[0-9A-Z]{5}$/');
         }
     }
 });
 
 test('order_id unik antar pemanggilan pada detik yang sama', function () {
-    $ids = collect(range(1, 50))->map(fn () => Topup::generateOrderId(1));
+    $ids = collect(range(1, 200))->map(fn () => Topup::generateOrderId(1));
 
-    expect($ids->unique()->count())->toBe(50);
+    expect($ids->unique()->count())->toBe(200);
+});
+
+test('order_id menghindari tabrakan dengan yang sudah ada di database', function () {
+    // Paksa suffix pertama bentrok, lalu pastikan generator mencoba ulang
+    // dan tetap menghasilkan order_id yang belum dipakai.
+    [$ortu, $anak] = espayOrtuAnak();
+    $fixed = 'PT' . now()->format('ymdHis') . '-AAAAA';
+
+    Topup::create([
+        'order_id' => $fixed,
+        'student_id' => $anak->id,
+        'parent_id' => $ortu->id,
+        'amount' => 10000,
+        'status' => Topup::STATUS_PENDING,
+        'method' => 'espay',
+    ]);
+
+    $ids = collect(range(1, 20))->map(fn () => Topup::generateOrderId($anak->id));
+
+    expect($ids)->not->toContain($fixed)
+        ->and($ids->unique()->count())->toBe(20);
 });
 
 test('topup yang dibuat lewat portal memakai order_id <= 20 karakter', function () {

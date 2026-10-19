@@ -27,3 +27,5 @@ ADMIN-CREDENTIALS.txt
 Homestead.json
 Homestead.yaml
 Thumbs.db
+.env.pre-*
+.env.tmp*
