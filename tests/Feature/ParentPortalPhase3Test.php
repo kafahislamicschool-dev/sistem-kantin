@@ -361,30 +361,30 @@ test('ortu bisa mengubah nama tampilan', function () {
     expect($ortu->fresh()->name)->toBe('Ibu Siti');
 });
 
-test('ganti password opsional cukup konfirmasi cocok', function () {
+test('endpoint ganti password sudah tidak ada (fitur dihapus)', function () {
+    // Fitur password portal orang tua sengaja dihapus: akun ortu login via
+    // verifikasi 3 data siswa tanpa password. Route & UI-nya sudah bersih.
     $ortu = ortuF3();
 
     $this->actingAs($ortu)
         ->withSession(['parent_portal_verified_at' => now()->timestamp])
-        ->put(route('parent.profile.password'), [
+        ->put(route('parent.profile.update'), [
+            'name' => 'Ibu Siti',
             'password' => 'PasswordBaru123',
             'password_confirmation' => 'PasswordBaru123',
         ])
         ->assertSessionHasNoErrors();
 
-    expect(\Illuminate\Support\Facades\Hash::check('PasswordBaru123', $ortu->fresh()->password))->toBeTrue();
+    // Nama tetap terupdate...
+    expect($ortu->fresh()->name)->toBe('Ibu Siti');
+    // ...tapi password TIDAK boleh berubah lewat endpoint profil.
+    expect(\Illuminate\Support\Facades\Hash::check('PasswordBaru123', $ortu->fresh()->password))->toBeFalse();
 });
 
-test('ganti password ditolak bila konfirmasi tidak sama', function () {
+test('route ganti password sudah dihapus', function () {
     $ortu = ortuF3();
 
-    $this->actingAs($ortu)
-        ->withSession(['parent_portal_verified_at' => now()->timestamp])
-        ->put(route('parent.profile.password'), [
-            'password' => 'PasswordBaru123',
-            'password_confirmation' => 'BedaSekali123',
-        ])
-        ->assertSessionHasErrors('password');
+    expect(fn () => route('parent.profile.password'))->toThrow(\Symfony\Component\Routing\Exception\RouteNotFoundException::class);
 });
 
 test('endpoint ganti email sudah tidak ada', function () {

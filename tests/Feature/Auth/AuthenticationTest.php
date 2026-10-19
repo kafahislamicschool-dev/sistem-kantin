@@ -9,7 +9,9 @@ test('login screen can be rendered', function () {
 });
 
 test('users can authenticate using the login screen', function () {
-    $user = User::factory()->create();
+    // SEC: /login hanya untuk staf sekolah; factory default tidak set role
+    // sehingga mewarisi default DB 'parent' (yang memang ditolak di /login).
+    $user = User::factory()->create(['role' => 'admin']);
 
     $response = $this->post('/login', [
         'email' => $user->email,
