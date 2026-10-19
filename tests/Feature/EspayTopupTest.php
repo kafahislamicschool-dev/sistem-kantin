@@ -35,6 +35,10 @@ function espayConfig(): void
 function espayOrtuAnak(): array
 {
     $ortu = User::factory()->create();
+    // Middleware IsParent fail-closed: hanya role 'parent' yang boleh masuk
+    // area portal ortu. Tanpa ini request test diredirect (403/redirect),
+    // sehingga topup tidak pernah dibuat.
+    $ortu->forceFill(['role' => 'parent', 'email_verified_at' => now()])->save();
     $kelas = SchoolClass::create([
         'name' => 'Kelas ' . uniqid(),
         'daily_limit_regular' => 100000,
@@ -302,4 +306,40 @@ test('REST API memakai signature_key, BUKAN api_key (regresi IRF 2026-10-19)', f
     // signature dari signature_key → diterima
     $this->postJson('/api/topup/espay/inquiry', $base + ['signature' => $sigFromSigKey])
         ->assertOk()->assertJsonPath('error_code', '0000');
+});
+
+test('order_id selalu <= 20 karakter (batas paymentId/order_id ESPAY)', function () {
+    // Docs ESPAY Embed Kit "Request Parameters" → paymentId: String (20)
+    // dan Inquiry Transaction → order_id: max 20. Order ID lebih panjang
+    // membuat inquiry gagal / "Error komunikasi dengan Mitra".
+    foreach ([1, 7, 42, 99999] as $studentId) {
+        for ($i = 0; $i < 5; $i++) {
+            $id = Topup::generateOrderId((int) $studentId);
+
+            expect(strlen($id))->toBeLessThanOrEqual(Topup::MAX_ORDER_ID_LENGTH)
+                ->and(strlen($id))->toBe(20)
+                ->and($id)->toMatch('/^PT[0-9]{12}-[0-9A-F]{5}$/');
+        }
+    }
+});
+
+test('order_id unik antar pemanggilan pada detik yang sama', function () {
+    $ids = collect(range(1, 50))->map(fn () => Topup::generateOrderId(1));
+
+    expect($ids->unique()->count())->toBe(50);
+});
+
+test('topup yang dibuat lewat portal memakai order_id <= 20 karakter', function () {
+    espayConfig();
+    [$ortu, $anak] = espayOrtuAnak();
+
+    $this->actingAs($ortu)->post('/parent/anak/' . $anak->id . '/topup', [
+        'amount' => 25000,
+        'method' => 'espay',
+    ]);
+
+    $topup = Topup::where('student_id', $anak->id)->latest('id')->first();
+
+    expect($topup)->not->toBeNull()
+        ->and(strlen($topup->order_id))->toBeLessThanOrEqual(Topup::MAX_ORDER_ID_LENGTH);
 });

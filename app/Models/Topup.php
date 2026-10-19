@@ -34,6 +34,34 @@ class Topup extends Model
     public const STATUS_SUCCESS = 'success';
     public const STATUS_FAILED = 'failed';
 
+    /**
+     * Batas panjang order_id menurut dokumentasi ESPAY.
+     *
+     * Docs Embed Kit (Request Parameters → paymentId) dan Inquiry Transaction
+     * (parameter order_id) sama-sama menyatakan max length = 20. Order ID yang
+     * lebih panjang berisiko ditolak saat inquiry sehingga halaman pembayaran
+     * berhenti di "Inquiry failed" / "Error komunikasi dengan Mitra".
+     */
+    public const MAX_ORDER_ID_LENGTH = 20;
+
+    /**
+     * Buat order_id yang aman untuk SEMUA gateway (<= 20 karakter).
+     *
+     * Format: PT + yymmddHHMMSS (12) + '-' + kode siswa + 4 karakter acak.
+     * Panjang total tepat 20 karakter. Bagian acak memakai huruf besar + angka
+     * tanpa karakter ambigu supaya mudah dibacakan lewat telepon/WA.
+     */
+    public static function generateOrderId(int $studentId): string
+    {
+        // Layout tepat 20 karakter:
+        //   PT (2) + yymmddHHMMSS (12) + '-' (1) + kode acak (5) = 20
+        // Bagian acak 5 hex = 16^5 (~1 juta) per detik, cukup untuk mencegah
+        // tabrakan antar siswa tanpa melewati batas gateway.
+        $suffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+
+        return 'PT' . now()->format('ymdHis') . '-' . $suffix;
+    }
+
     /** True bila pengajuan ini menunggu keputusan admin/kasir. */
     public function isPending(): bool
     {

@@ -149,7 +149,8 @@ class ParentDashboardController extends Controller
         // Buat permintaan topup berstatus pending. Saldo TIDAK bertambah di sini;
         // penambahan saldo hanya dilakukan admin/kasir saat approve (atau callback
         // Midtrans bila key dikonfigurasi).
-        $orderId = 'PT-' . now()->format('YmdHis') . '-' . $student->id . '-' . strtoupper(\Str::random(6));
+        // order_id wajib <= 20 karakter (batas ESPAY paymentId/order_id).
+        $orderId = \App\Models\Topup::generateOrderId((int) $student->id);
 
         $topup = new Topup();
         $topup->order_id = $orderId;

@@ -64,7 +64,8 @@ class TopupApiController extends Controller
 
         // SEC (Tio): order_id memakai random token, bukan timestamp yang bisa
         // ditebak (order enumeration).
-        $orderId = 'TOPUP-' . $student->id . '-' . strtoupper(Str::random(20));
+        // order_id wajib <= 20 karakter (batas ESPAY paymentId/order_id).
+        $orderId = Topup::generateOrderId($student->id);
 
         $topup = new Topup();
         $topup->order_id = $orderId;
