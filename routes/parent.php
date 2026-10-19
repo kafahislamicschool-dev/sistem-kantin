@@ -66,6 +66,10 @@ Route::prefix('parent')->name('parent.')->group(function () {
         // Didaftarkan SETELAH 'topup/riwayat' agar tidak tertangkap wildcard.
         Route::get('topup/{topup}/konfirmasi', [ParentDashboardController::class, 'topupConfirm'])->name('topup.confirm');
 
+        // LANJUTKAN PEMBAYARAN: antar ortu kembali ke QRIS/VA yang SAMA.
+        // Tidak membuat transaksi baru — hanya membuka ulang URL yang tersimpan.
+        Route::get('topup/{topup}/bayar', [ParentDashboardController::class, 'resumePayment'])->name('topup.resume');
+
         // Multi-anak: tambahkan anak lain (3 data pembanding yang sama)
         Route::get('claim-child', [ParentDashboardController::class, 'showClaimChild'])->name('claim-child');
         Route::post('claim-child', [ParentDashboardController::class, 'claimChild'])

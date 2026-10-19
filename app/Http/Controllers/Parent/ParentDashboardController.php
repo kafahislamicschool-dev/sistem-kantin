@@ -159,6 +159,45 @@ class ParentDashboardController extends Controller
                 return back()->with('error', 'Batas pengajuan tercapai. Pengajuan top-up manual dibatasi maksimal 2x dalam 24 jam untuk mencegah spam.');
             }
         }
+        // SATU TAGIHAN GATEWAY PADA SATU WAKTU.
+        //
+        // Tanpa ini ortu bisa membuat beberapa tagihan sekaligus lalu membayar
+        // dua-duanya — saldo masuk dua kali untuk satu niat pengisian, dan kita
+        // tidak punya dasar untuk menolak yang kedua. Kunci ini otomatis
+        // terbuka setelah masa berlaku habis (default 24 jam) lewat
+        // kantin:expire-gateway-topups, jadi ortu tidak pernah terkunci
+        // permanen karena tagihan yang sudah mati.
+        $hanging = Topup::query()
+            ->where('student_id', $student->id)
+            ->where('parent_id', $request->user()->id)
+            ->where('status', Topup::STATUS_PENDING)
+            ->whereIn('payment_method', Topup::GATEWAY_METHODS)
+            ->where('created_at', '>', now()->subMinutes(
+                (int) config('kantin.parent_portal.topup_expiry_minutes', 1440)
+            ))
+            ->latest('id')
+            ->first();
+
+        if ($hanging !== null) {
+            $pesan = 'Masih ada tagihan ' . strtoupper((string) $hanging->payment_method)
+                . ' sebesar Rp ' . number_format((float) $hanging->amount, 0, ',', '.')
+                . ' (' . $hanging->order_id . ') yang belum selesai.';
+
+            if ($hanging->canResumePayment()) {
+                $pesan .= ' Selesaikan dulu pembayaran tersebut, atau tunggu sampai '
+                    . $hanging->expiresAt()->format('d M Y H:i')
+                    . ' agar tagihan ditutup otomatis.';
+            } else {
+                $pesan .= ' Tagihan ini dibuat sebelum fitur lanjut-bayar tersedia, '
+                    . 'sehingga tidak bisa dibuka ulang. Tagihan akan ditutup otomatis pada '
+                    . $hanging->expiresAt()->format('d M Y H:i') . '.';
+            }
+
+            return redirect()
+                ->route('parent.topup.history')
+                ->with('error', $pesan);
+        }
+
         // (limit spam hanya berlaku topup manual; topup online tidak dibatasi)
 
         // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
@@ -203,6 +242,12 @@ class ParentDashboardController extends Controller
                 return back()->with('error', 'Gagal membuat pembayaran iPaymu. Silakan coba lagi atau gunakan metode lain.');
             }
 
+            // SIMPAN URL-nya. Tanpa ini, ortu yang menekan "kembali" dari
+            // halaman QRIS/VA kehilangan tagihannya untuk selamanya.
+            $topup->payment_url = $payment['url'];
+            $topup->gateway_session_id = $payment['session_id'] ?? null;
+            $topup->save();
+
             return redirect()->away($payment['url']);
         }
 
@@ -226,11 +271,67 @@ class ParentDashboardController extends Controller
                 'backUrl' => route('parent.topup.history'),
             ]);
 
+        // Simpan URL iframe agar tagihan bisa dibuka ulang dari riwayat.
+        $topup->payment_url = $iframeUrl;
+        $topup->save();
+
         return response()->view('parent.espay-redirect', [
             'iframeUrl' => $iframeUrl,
             'paymentId' => $paymentId,
             'backUrl' => route('parent.topup.history'),
         ]);
+    }
+
+    /**
+     * LANJUTKAN PEMBAYARAN — antar ortu kembali ke halaman bayar gateway yang sama.
+     *
+     * Tidak membuat transaksi baru: hanya membuka ulang URL yang tersimpan saat
+     * tagihan dibuat. Ini yang dulu hilang sehingga ortu yang menekan "kembali"
+     * dari QRIS/VA kehilangan tagihannya.
+     *
+     * Ownership ditegakkan dua lapis: tagihan harus milik ortu ini DAN siswa
+     * harus milik ortu ini. Selain itu 403 — URL pembayaran tidak boleh bisa
+     * ditebak orang lain.
+     */
+    public function resumePayment(Request $request, Topup $topup)
+    {
+        abort_unless((int) $topup->parent_id === (int) $request->user()->id, 403,
+            'Anda tidak berhak mengakses tagihan ini.');
+
+        $student = $topup->student;
+        abort_if($student === null, 404);
+        $this->ensureOwns($student);
+
+        if ($topup->status !== Topup::STATUS_PENDING) {
+            return redirect()->route('parent.topup.history')
+                ->with('error', 'Tagihan ' . $topup->order_id . ' sudah tidak menunggu pembayaran.');
+        }
+
+        if ($topup->isExpired()) {
+            return redirect()->route('parent.topup.history')
+                ->with('error', 'Tagihan ' . $topup->order_id . ' sudah lewat masa berlaku. '
+                    . 'Silakan buat tagihan baru.');
+        }
+
+        if (! $topup->canResumePayment()) {
+            return redirect()->route('parent.topup.history')
+                ->with('error', 'Tagihan ' . $topup->order_id . ' dibuat sebelum fitur ini ada, '
+                    . 'sehingga tautan pembayarannya tidak tersimpan. '
+                    . 'Silakan tunggu tagihan ditutup otomatis ('
+                    . ($topup->expiresAt()?->format('d M Y H:i') ?? '-')
+                    . ') lalu buat tagihan baru.');
+        }
+
+        // Espay memakai halaman iframe internal, iPaymu redirect keluar.
+        if ($topup->payment_method === 'espay') {
+            return response()->view('parent.espay-redirect', [
+                'iframeUrl' => $topup->payment_url,
+                'paymentId' => $topup->order_id,
+                'backUrl' => route('parent.topup.history'),
+            ]);
+        }
+
+        return redirect()->away($topup->payment_url);
     }
 
     /**

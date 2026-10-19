@@ -225,7 +225,8 @@ class EspayTopupService
         }
 
         // SEC: kredit idempotent & atomic (anti double-credit).
-        $credited = $this->creditTopup($topup);
+        // verifiedFunds=true: status 'S' & nominal sudah dibuktikan ESPAY sendiri.
+        $credited = $this->creditTopup($topup, true);
         if (! $credited) {
             // Sudah diproses sebelumnya → balas sukses agar ESPAY berhenti retry.
             Log::info('Espay notification: topup sudah diproses (idempotent skip).', ['order_id' => $topup->order_id]);
@@ -253,12 +254,26 @@ class EspayTopupService
     }
 
     /** Kredit saldo siswa (idempotent, atomic). Return false bila bukan pending. */
-    public function creditTopup(Topup $topup): bool
+    public function creditTopup(Topup $topup, bool $verifiedFunds = false): bool
     {
-        return DB::transaction(function () use ($topup): bool {
+        return DB::transaction(function () use ($topup, $verifiedFunds): bool {
             $locked = Topup::where('order_id', $topup->order_id)->lockForUpdate()->first();
 
-            if (! $locked || $locked->status !== Topup::STATUS_PENDING) {
+            // PEMBAYARAN TELAT: sama seperti iPaymu. Status 'expired' tetap boleh
+            // dikredit bila ESPAY sendiri sudah membuktikan transaksi 'S' dan
+            // nominal cocok (diverifikasi pemanggil). 'failed'/'rejected' tidak
+            // pernah dikredit otomatis — dana masuk untuk tagihan mati harus
+            // diselidiki manusia.
+            $lateExpired = $locked !== null && $locked->status === Topup::STATUS_EXPIRED;
+
+            if (! $locked || ($locked->status !== Topup::STATUS_PENDING && ! ($lateExpired && $verifiedFunds))) {
+                if ($locked !== null && $locked->status !== Topup::STATUS_SUCCESS && ! $lateExpired) {
+                    Log::critical('Espay notification: dana masuk untuk tagihan NON-AKTIF.', [
+                        'order_id' => $locked->order_id,
+                        'status' => $locked->status,
+                    ]);
+                }
+
                 return false; // sudah diproses → idempotent skip
             }
 
@@ -274,6 +289,13 @@ class EspayTopupService
 
             $locked->status = Topup::STATUS_SUCCESS;
             $locked->save();
+
+            if ($lateExpired) {
+                Log::warning('Espay: pembayaran telat diterima setelah tagihan kedaluwarsa.', [
+                    'order_id' => $locked->order_id,
+                    'amount' => $amount,
+                ]);
+            }
 
             $student->wallet_balance = $newBalance;
             $student->save();

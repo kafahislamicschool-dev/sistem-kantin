@@ -114,6 +114,12 @@
         </p>
     </form>
 
+    @if(session('error'))
+        <p class="mt-4 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs font-semibold text-rose-700">
+            {{ session('error') }}
+        </p>
+    @endif
+
     @if(session('success'))
         <a href="{{ route('parent.topup.history') }}" class="tap mt-4 block text-center text-sm font-bold text-[#1A9BD5]">
             Lihat riwayat pengajuan topup &rarr;

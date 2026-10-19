@@ -281,7 +281,9 @@ class IpaymuTopupService
         }
 
         // f. Kredit saldo (idempotent & atomic).
-        $credited = $this->creditTopup($topup, $trxId);
+        // $verifiedFunds=true: nominal & status sudah dibuktikan langsung oleh
+        // server iPaymu di atas, sehingga pembayaran telat tetap boleh dikredit.
+        $credited = $this->creditTopup($topup, $trxId, true);
 
         return [200, ['status' => 'ok', 'credited' => $credited]];
     }
@@ -412,13 +414,35 @@ class IpaymuTopupService
     }
 
     /** Kredit saldo siswa (idempotent, atomic). Return false bila bukan pending. */
-    public function creditTopup(Topup $topup, string $trxId = ''): bool
+    public function creditTopup(Topup $topup, string $trxId = '', bool $verifiedFunds = false): bool
     {
-        return DB::transaction(function () use ($topup, $trxId): bool {
+        return DB::transaction(function () use ($topup, $trxId, $verifiedFunds): bool {
             $locked = Topup::where('order_id', $topup->order_id)->lockForUpdate()->first();
 
-            if (! $locked || $locked->status !== Topup::STATUS_PENDING) {
-                return false; // sudah diproses → idempotent skip
+            // PEMBAYARAN TELAT (late payment).
+            //
+            // Ortu bisa membayar QRIS/VA setelah masa berlaku habis (halaman
+            // bayar masih terbuka, atau VA dibayar lewat m-banking). Sebelum
+            // ini kredit DITOLAK karena status sudah 'expired' -> uangnya
+            // diterima iPaymu tapi saldo anak tidak bertambah.
+            //
+            // Telat HANYA diterima bila status 'expired' (belum pernah dikredit,
+            // belum ditolak) DAN pemanggil sudah memverifikasi langsung ke
+            // iPaymu bahwa transaksi benar dibayar dengan nominal cocok.
+            $lateExpired = $locked !== null && $locked->status === Topup::STATUS_EXPIRED;
+
+            if (! $locked || ($locked->status !== Topup::STATUS_PENDING && ! ($lateExpired && $verifiedFunds))) {
+                // 'success' = idempotent (normal). Selain itu berarti dana masuk
+                // untuk tagihan mati -> wajib diselidiki manusia.
+                if ($locked !== null && $locked->status !== Topup::STATUS_SUCCESS && ! $lateExpired) {
+                    Log::critical('iPaymu callback: dana masuk untuk tagihan NON-AKTIF.', [
+                        'order_id' => $locked->order_id,
+                        'status' => $locked->status,
+                        'trx_id' => $trxId,
+                    ]);
+                }
+
+                return false; // sudah diproses -> idempotent skip
             }
 
             // Anti-replay: satu trx iPaymu hanya boleh mengkredit satu order.
@@ -449,9 +473,18 @@ class IpaymuTopupService
 
             $locked->status = Topup::STATUS_SUCCESS;
             $locked->reviewed_at = now();
-            $locked->review_note = 'Pembayaran iPaymu terverifikasi'
+            $locked->review_note = ($lateExpired ? 'Pembayaran TELAT setelah kedaluwarsa' : 'Pembayaran iPaymu terverifikasi')
                 . ($trxId !== '' ? ' (trx:' . $trxId . ')' : '');
             $locked->save();
+
+            if ($lateExpired) {
+                // Dicatat terpisah: tanda masa berlaku kurang panjang atau ortu
+                // perlu diingatkan. Jangan pernah diam-diam.
+                Log::warning('iPaymu: pembayaran telat diterima setelah tagihan kedaluwarsa.', [
+                    'order_id' => $locked->order_id,
+                    'amount' => $amount,
+                ]);
+            }
 
             $student->wallet_balance = $newBalance;
             $student->save();

@@ -18,6 +18,8 @@ class Topup extends Model
         'order_id',
         'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'espay' | 'ipaymu'
         'status',
+        'payment_url',
+        'gateway_session_id',
         // Jejak audit keputusan admin (TOPUP MANUAL). Tidak diisi dari request
         // user; hanya diisi oleh ManualTopupService di sisi server.
         'reviewed_by',
@@ -131,6 +133,44 @@ class Topup extends Model
     public function awaitingAdmin(): bool
     {
         return $this->isPending() && $this->isManual();
+    }
+
+    /**
+     * Tagihan gateway yang masih bisa dilanjutkan dibayar.
+     *
+     * Butuh DUA syarat: masih pending DAN URL pembayarannya tersimpan.
+     * Tagihan lama (dibuat sebelum kolom payment_url ada) tidak punya URL,
+     * jadi tidak bisa dilanjutkan — UI harus jujur soal ini, bukan menampilkan
+     * tombol yang akan gagal.
+     */
+    public function canResumePayment(): bool
+    {
+        return $this->awaitingPayment()
+            && is_string($this->payment_url)
+            && str_starts_with((string) $this->payment_url, 'https://');
+    }
+
+    /**
+     * Tagihan gateway yang MENGHALANGI pembuatan tagihan baru.
+     *
+     * Aturan bisnis: satu tagihan gateway menggantung pada satu waktu. Tanpa
+     * ini ortu bisa membuat beberapa tagihan lalu membayar dua-duanya, dan
+     * saldo akan masuk dua kali untuk satu niat pengisian.
+     *
+     * Batasnya memakai masa berlaku yang sama dengan expiry otomatis, jadi
+     * kunci ini SELALU terbuka sendiri paling lambat 24 jam.
+     */
+    public function blocksNewTopup(): bool
+    {
+        return $this->awaitingPayment() && ! $this->isExpired();
+    }
+
+    /** Apakah tagihan gateway ini sudah lewat masa berlaku? */
+    public function isExpired(): bool
+    {
+        $expiresAt = $this->expiresAt();
+
+        return $expiresAt !== null && now()->greaterThan($expiresAt);
     }
 
     /** Menunggu pembayaran ortu di halaman gateway. */

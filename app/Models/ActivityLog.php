@@ -50,6 +50,7 @@ class ActivityLog extends Model
             'topup_reject' => 'Tolak Top Up',
             'topup_gateway' => 'Top Up Gateway',
             'topup_expired' => 'Tagihan Kedaluwarsa',
+            'topup_late_payment' => 'Bayar Setelah Kedaluwarsa',
             'login' => 'Login',
             'logout' => 'Logout',
             'login_failed' => 'Login Gagal',
