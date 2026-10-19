@@ -33,6 +33,20 @@ class Topup extends Model
     public const STATUS_PENDING = 'pending';
     public const STATUS_SUCCESS = 'success';
     public const STATUS_FAILED = 'failed';
+    /**
+     * Tagihan gateway yang kedaluwarsa sebelum dibayar.
+     *
+     * Dibedakan dari 'failed' supaya ortu bisa membedakan "saya batal/tidak
+     * bayar" dari "pembayaran saya ditolak". Tidak pernah mengandung uang.
+     */
+    public const STATUS_EXPIRED = 'expired';
+
+    /** Metode yang diputuskan ADMIN (bukan gateway). Hanya ini yang boleh
+     *  disetujui/ditolak manual lewat tombol di menu Dana Top-Up. */
+    public const MANUAL_METHOD = 'pending_manual';
+
+    /** Metode yang saldonya masuk OTOMATIS dari callback gateway. */
+    public const GATEWAY_METHODS = ['espay', 'ipaymu'];
 
     /**
      * Batas panjang order_id menurut dokumentasi ESPAY.
@@ -89,10 +103,81 @@ class Topup extends Model
         return $suffix;
     }
 
-    /** True bila pengajuan ini menunggu keputusan admin/kasir. */
+    /** True bila pengajuan ini masih berstatus pending (apa pun metodenya). */
     public function isPending(): bool
     {
         return $this->status === self::STATUS_PENDING;
+    }
+
+    /** Topup yang keputusannya ada di tangan admin (transfer manual). */
+    public function isManual(): bool
+    {
+        return $this->payment_method === self::MANUAL_METHOD;
+    }
+
+    /** Topup yang saldonya masuk otomatis lewat callback gateway. */
+    public function isGateway(): bool
+    {
+        return in_array($this->payment_method, self::GATEWAY_METHODS, true);
+    }
+
+    /**
+     * Menunggu keputusan admin? (hanya topup manual yang pending)
+     *
+     * Ini pembeda utama di layar admin: topup gateway yang belum dibayar
+     * JUGA berstatus 'pending', tapi tidak butuh aksi siapa pun — saldonya
+     * masuk sendiri setelah ortu membayar.
+     */
+    public function awaitingAdmin(): bool
+    {
+        return $this->isPending() && $this->isManual();
+    }
+
+    /** Menunggu pembayaran ortu di halaman gateway. */
+    public function awaitingPayment(): bool
+    {
+        return $this->isPending() && $this->isGateway();
+    }
+
+    /** Batas waktu tagihan gateway ini (null untuk topup manual). */
+    public function expiresAt(): ?\Carbon\Carbon
+    {
+        if (! $this->isGateway() || ! $this->created_at) {
+            return null;
+        }
+
+        $minutes = (int) config('kantin.parent_portal.topup_expiry_minutes', 1440);
+
+        return $this->created_at->copy()->addMinutes($minutes);
+    }
+
+    /** Sisa detik sebelum tagihan kedaluwarsa (null bila bukan gateway). */
+    public function secondsUntilExpiry(): ?int
+    {
+        $expiresAt = $this->expiresAt();
+
+        return $expiresAt ? max(0, (int) now()->diffInSeconds($expiresAt, false)) : null;
+    }
+
+    /**
+     * Scope: tagihan gateway yang sudah lewat masa berlaku tapi masih 'pending'.
+     *
+     * SENGAJA hanya menyentuh baris yang BELUM pernah menyimpan uang. Semua
+     * baris ini statusnya 'pending', jadi tidak ada saldo yang pernah masuk —
+     * menutupnya tidak menghilangkan uang siapa pun. Baris 'success' tidak
+     * pernah ikut, apa pun umurnya.
+     *
+     * CATATAN ESPAY: baris pending yang tidak pernah dibuka di iframe memang
+     * tidak terdaftar di sisi Espay (checkstatus → 0003 selamanya). Baris
+     * seperti ini tidak akan pernah dibayar, jadi menutupnya benar.
+     */
+    public function scopeOverdueGateway(\Illuminate\Database\Eloquent\Builder $query)
+    {
+        $minutes = (int) config('kantin.parent_portal.topup_expiry_minutes', 1440);
+
+        return $query->where('status', self::STATUS_PENDING)
+            ->whereIn('payment_method', self::GATEWAY_METHODS)
+            ->where('created_at', '<=', now()->subMinutes($minutes));
     }
 
     /**

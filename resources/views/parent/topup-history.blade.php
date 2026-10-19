@@ -9,10 +9,12 @@
 
     @forelse($topups as $topup)
         @php
-            $badge = match($topup->status) {
-                'success', 'paid', 'settlement' => ['bg-emerald-100 text-emerald-700', 'Berhasil'],
-                'pending' => ['bg-amber-100 text-amber-700', 'Menunggu'],
-                'failed', 'expired', 'cancel', 'deny', 'rejected' => ['bg-rose-100 text-rose-700', 'Ditolak'],
+            $badge = match(true) {
+                in_array($topup->status, ['success', 'paid', 'settlement']) => ['bg-emerald-100 text-emerald-700', 'Berhasil'],
+                $topup->awaitingPayment() => ['bg-sky-100 text-sky-700', 'Belum Dibayar'],
+                $topup->awaitingAdmin() => ['bg-amber-100 text-amber-700', 'Menunggu Admin'],
+                $topup->status === 'expired' => ['bg-gray-200 text-gray-600', 'Kedaluwarsa'],
+                in_array($topup->status, ['failed', 'cancel', 'deny', 'rejected']) => ['bg-rose-100 text-rose-700', 'Ditolak'],
                 default => ['bg-gray-100 text-gray-600', ucfirst($topup->status)],
             };
         @endphp
@@ -30,7 +32,35 @@
             </div>
             <p class="mt-2 text-[11px] text-gray-400 font-mono break-all">Order: {{ $topup->order_id }}</p>
 
-            @if($topup->status === 'pending')
+            {{-- TAGIHAN GATEWAY BELUM DIBAYAR: tampilkan sisa waktu + tombol bayar. --}}
+            @if($topup->awaitingPayment())
+                @php $sisa = $topup->secondsUntilExpiry(); @endphp
+                <div class="mt-3 rounded-xl bg-sky-50 border border-sky-100 p-3">
+                    @if($sisa !== null && $sisa > 0)
+                        <p class="text-xs font-bold text-sky-800">
+                            Tagihan belum dibayar — berlaku sampai {{ $topup->expiresAt()->format('d M Y, H:i') }}
+                            <span class="block text-sky-600 font-medium mt-0.5">
+                                Saldo masuk otomatis begitu pembayaran terverifikasi.
+                            </span>
+                        </p>
+                    @else
+                        <p class="text-xs font-bold text-sky-800">
+                            Tagihan ini sudah lewat masa berlaku dan akan ditutup otomatis.
+                            <span class="block text-sky-600 font-medium mt-0.5">Silakan buat tagihan baru.</span>
+                        </p>
+                    @endif
+                </div>
+            @endif
+
+            {{-- INFORMASI CARA BAYAR per metode (tanpa tombol aksi admin). --}}
+            @if($topup->isGateway())
+                <p class="mt-2 text-[11px] text-gray-400 font-medium">
+                    Pembayaran online {{ $topup->payment_method === 'espay' ? 'Espay' : 'iPaymu' }}
+                    &middot; saldo masuk otomatis, tidak perlu konfirmasi ke admin.
+                </p>
+            @endif
+
+            @if($topup->awaitingAdmin())
                 {{-- Ortu lupa kirim bukti? Buka lagi pesan WhatsApp-nya. --}}
                 <a href="{{ $topup->whatsappUrl() }}" target="_blank" rel="noopener noreferrer"
                    class="tap mt-3 inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-[#25D366] text-white text-xs font-black active:scale-[0.98] transition">

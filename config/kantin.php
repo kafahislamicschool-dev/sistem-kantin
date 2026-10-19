@@ -82,6 +82,10 @@ return [
         // Batas nominal topup yang boleh diajukan ortu.
         'topup_min' => (int) env('PARENT_TOPUP_MIN', 10000),
         'topup_max' => (int) env('PARENT_TOPUP_MAX', 5000000),
+        // Masa berlaku tagihan gateway (menit). Lewat batas ini, tagihan yang
+        // belum dibayar DITUTUP (bukan dikredit) supaya ortu bisa membuat
+        // tagihan baru. Lihat Topup::scopeOverdueGateway().
+        'topup_expiry_minutes' => (int) env('PARENT_TOPUP_EXPIRY_MINUTES', 1440),
     ],
 
 ];

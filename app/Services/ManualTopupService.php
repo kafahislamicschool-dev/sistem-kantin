@@ -34,6 +34,7 @@ class ManualTopupService
             $locked = Topup::whereKey($topup->id)->lockForUpdate()->firstOrFail();
 
             $this->guardPending($locked, 'disetujui');
+            $this->guardManualOnly($locked, 'disetujui');
 
             $student = Student::whereKey($locked->student_id)->lockForUpdate()->firstOrFail();
 
@@ -80,6 +81,7 @@ class ManualTopupService
             $locked = Topup::whereKey($topup->id)->lockForUpdate()->firstOrFail();
 
             $this->guardPending($locked, 'ditolak');
+            $this->guardManualOnly($locked, 'ditolak');
 
             $locked->status = Topup::STATUS_FAILED;
             $locked->reviewed_by = $actorId;
@@ -99,11 +101,32 @@ class ManualTopupService
     }
 
     /**
+     * SEC (celah uang, 2026-10-19): topup GATEWAY tidak boleh diputuskan admin.
+     *
+     * Sebelumnya guardPending sengaja membolehkan admin menyetujui topup
+     * Espay/iPaymu "setelah verifikasi". Akibatnya admin bisa menekan Setujui
+     * pada tagihan gateway yang BELUM DIBAYAR dan saldo langsung bertambah
+     * tanpa ada uang masuk — persis pola penggelapan yang ingin dicegah.
+     *
+     * Topup gateway hanya sah dikredit oleh callback gateway yang sudah
+     * diverifikasi ulang ke server gateway. Bila callback gagal padahal ortu
+     * sudah membayar, jalur pemulihannya adalah rekonsiliasi terkontrol
+     * (verifyTransaction() → creditTopup()), BUKAN tombol manual.
+     */
+    private function guardManualOnly(Topup $topup, string $action): void
+    {
+        if (! $topup->isManual()) {
+            throw ValidationException::withMessages([
+                'topup' => 'Topup ' . $topup->order_id . ' memakai pembayaran online ('
+                    . $topup->payment_method . ') dan tidak bisa ' . $action . ' manual. '
+                    . 'Saldo masuk otomatis setelah pembayaran terverifikasi oleh gateway.',
+            ]);
+        }
+    }
+
+    /**
      * Guard idempotent / race-condition: hanya topup 'pending' yang boleh
-     * diputuskan. Topup non-manual (espay) diputuskan lewat callback
-     * Espay, bukan tombol admin — tetapi tetap boleh disetujui manual
-     * oleh admin setelah verifikasi (mis. callback gagal), sehingga tidak
-     * dibatasi payment_method di sini.
+     * diputuskan.
      */
     private function guardPending(Topup $topup, string $action): void
     {

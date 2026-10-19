@@ -40,6 +40,46 @@
             </div>
         </div>
 
+        {{-- TAGIHAN BELUM DIBAYAR: ditampilkan di beranda supaya ortu tidak
+             perlu mencari ke riwayat. Hanya tagihan yang masih dalam masa
+             berlaku; setelah 24 jam tagihan ditutup otomatis dan hilang dari
+             sini, ortu tinggal membuat tagihan baru. --}}
+        @if(isset($unpaidTopups) && $unpaidTopups->isNotEmpty())
+            <div class="mt-4 space-y-3">
+                @foreach($unpaidTopups as $unpaid)
+                    <div class="bg-sky-50 border border-sky-200 rounded-3xl p-5">
+                        <div class="flex items-start gap-3">
+                            <span class="w-10 h-10 shrink-0 rounded-2xl bg-white flex items-center justify-center shadow-sm">
+                                <svg class="w-5 h-5 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+                            </span>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-[11px] font-black uppercase tracking-widest text-sky-500">Tagihan Belum Dibayar</p>
+                                <p class="mt-0.5 text-xl font-black text-sky-900 tabular-nums">
+                                    Rp {{ number_format((float) $unpaid->amount, 0, ',', '.') }}
+                                </p>
+                                <p class="text-xs font-medium text-sky-700 mt-0.5">
+                                    {{ $unpaid->payment_method === 'espay' ? 'Espay' : 'iPaymu' }}
+                                    &middot; {{ $unpaid->order_id }}
+                                </p>
+                                @if($unpaid->expiresAt())
+                                    <p class="text-xs font-bold text-sky-600 mt-1">
+                                        Berlaku sampai {{ $unpaid->expiresAt()->format('d M Y, H:i') }}
+                                    </p>
+                                @endif
+                                <p class="text-[11px] font-medium text-sky-600/80 mt-1">
+                                    Saldo masuk otomatis setelah pembayaran terverifikasi. Tidak perlu konfirmasi ke admin.
+                                </p>
+                                <a href="{{ route('parent.topup.history') }}"
+                                   class="tap mt-3 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-600 text-white text-xs font-black uppercase tracking-wider shadow active:scale-[0.98] transition">
+                                    Lihat Tagihan
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         {{-- AKSI CEPAT --}}
         <div class="mt-4 grid grid-cols-2 gap-3">
             <a href="{{ route('parent.transactions', $selected) }}" class="tap bg-white rounded-3xl shadow-sm p-4 flex flex-col items-start gap-2 active:scale-[0.98] transition">

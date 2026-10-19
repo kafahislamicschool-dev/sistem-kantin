@@ -106,14 +106,27 @@
                     </div>
                 </div>
 
-                <div class="bg-white border border-orange-100 rounded-3xl shadow-sm p-8 flex items-center justify-between opacity-0 animate-fade-in-up hover:shadow-lg transition-all duration-300 group" style="animation-delay: 0.3s;">
+                {{-- DUA kartu terpisah: antrean admin vs tagihan ortu yang belum dibayar.
+                     Mencampurnya dulu membuat admin merasa ada pekerjaan yang tidak ada. --}}
+                <div class="bg-white border border-orange-100 rounded-3xl shadow-sm p-8 flex items-center justify-between opacity-0 animate-fade-in-up hover:shadow-lg transition-all duration-300 group" style="animation-delay: 0.25s;">
                     <div>
-                        <p class="text-orange-400 text-[11px] font-black uppercase tracking-widest mb-1">Menunggu Pembayaran Ortu</p>
-                        <h3 class="text-4xl font-black text-gray-800 tracking-tighter">{{ $totalPending }} Transaksi</h3>
-                        <p class="text-xs text-gray-400 font-medium mt-1">Status Unpaid / Expired</p>
+                        <p class="text-orange-400 text-[11px] font-black uppercase tracking-widest mb-1">Perlu Keputusan Admin</p>
+                        <h3 class="text-4xl font-black text-gray-800 tracking-tighter">{{ $pendingManual }} Transaksi</h3>
+                        <p class="text-xs text-gray-400 font-medium mt-1">Top-up transfer manual menunggu disetujui</p>
                     </div>
                     <div class="p-4 bg-orange-50 rounded-2xl text-orange-500 transform group-hover:rotate-12 transition-transform duration-300">
-                        <svg class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        <svg class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    </div>
+                </div>
+
+                <div class="bg-white border border-sky-100 rounded-3xl shadow-sm p-8 flex items-center justify-between opacity-0 animate-fade-in-up hover:shadow-lg transition-all duration-300 group" style="animation-delay: 0.3s;">
+                    <div>
+                        <p class="text-sky-400 text-[11px] font-black uppercase tracking-widest mb-1">Belum Dibayar (Gateway)</p>
+                        <h3 class="text-4xl font-black text-gray-800 tracking-tighter">{{ $pendingGateway }} Transaksi</h3>
+                        <p class="text-xs text-gray-400 font-medium mt-1">Saldo masuk otomatis — tutup sendiri bila lewat masa berlaku</p>
+                    </div>
+                    <div class="p-4 bg-sky-50 rounded-2xl text-sky-500 transform group-hover:rotate-12 transition-transform duration-300">
+                        <svg class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
                     </div>
                 </div>
             </div>
@@ -168,10 +181,28 @@
                                                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
                                                 Berhasil
                                             </span>
-                                        @elseif($topup->status == 'pending')
+                                        @elseif($topup->awaitingAdmin())
+                                            {{-- Bedakan tegas: ini yang butuh keputusan admin. --}}
                                             <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-orange-50 text-orange-600 border border-orange-100 shadow-sm">
-                                                <svg class="w-3.5 h-3.5 animate-spin-slow" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                                Pending
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                Menunggu Admin
+                                            </span>
+                                        @elseif($topup->awaitingPayment())
+                                            {{-- Gateway: saldo masuk otomatis, TIDAK butuh aksi admin. --}}
+                                            <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-sky-50 text-sky-600 border border-sky-100 shadow-sm">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+                                                Menunggu Bayar
+                                            </span>
+                                            <div class="mt-1 text-[10px] font-bold text-sky-500 leading-tight">
+                                                Saldo masuk otomatis setelah dibayar
+                                                @if($topup->expiresAt())
+                                                    <span class="block text-gray-400">Berlaku s/d {{ $topup->expiresAt()->format('d/m H:i') }}</span>
+                                                @endif
+                                            </div>
+                                        @elseif($topup->status === 'expired')
+                                            <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-gray-100 text-gray-500 border border-gray-200 shadow-sm">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                Kedaluwarsa
                                             </span>
                                         @else
                                             <span class="px-4 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase rounded-lg bg-rose-50 text-rose-600 border border-rose-100 shadow-sm">
@@ -179,15 +210,22 @@
                                                 Gagal
                                             </span>
                                         @endif
-                                        @if($topup->payment_method === 'pending_manual')
-                                            <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Manual</div>
-                                        @elseif($topup->payment_method === 'ipaymu')
-                                            <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">iPaymu</div>
-                                        @endif
+                                        @php
+                                            $methodLabel = match($topup->payment_method) {
+                                                'pending_manual' => 'Transfer Manual',
+                                                'espay' => 'Espay',
+                                                'ipaymu' => 'iPaymu',
+                                                default => ucfirst((string) $topup->payment_method),
+                                            };
+                                        @endphp
+                                        <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ $methodLabel }}</div>
                                     </td>
                                     <td class="px-8 py-5 whitespace-nowrap text-center">
-                                        @if($topup->status === 'pending')
-                                            {{-- CSRF: form POST, hanya admin (middleware IsAdmin). --}}
+                                        @if($topup->awaitingAdmin())
+                                            {{-- CSRF: form POST, hanya admin (middleware IsAdmin).
+                                                 HANYA topup manual yang punya tombol ini. Topup
+                                                 gateway tidak boleh diputuskan manual: saldonya
+                                                 masuk lewat callback yang terverifikasi. --}}
                                             <div class="inline-flex items-center gap-2">
                                                 <form id="form-approve-{{ $topup->id }}" method="POST" action="{{ route('topups.approve', $topup) }}">
                                                     @csrf
@@ -208,6 +246,8 @@
                                                     </button>
                                                 </form>
                                             </div>
+                                        @elseif($topup->awaitingPayment())
+                                            <span class="text-[11px] font-bold text-gray-300">Otomatis</span>
                                         @else
                                             <span class="text-[11px] font-bold text-gray-300">—</span>
                                         @endif

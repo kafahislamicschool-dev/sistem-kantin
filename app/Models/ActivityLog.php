@@ -49,6 +49,7 @@ class ActivityLog extends Model
             'topup_approve' => 'Setujui Top Up',
             'topup_reject' => 'Tolak Top Up',
             'topup_gateway' => 'Top Up Gateway',
+            'topup_expired' => 'Tagihan Kedaluwarsa',
             'wallet_adjust' => 'Ubah Saldo',
             'pos_pay' => 'Pembayaran POS',
             default => ucfirst(str_replace('_', ' ', $this->event)),

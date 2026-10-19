@@ -35,9 +35,30 @@ class TopupController extends Controller
 
         // 5. Hitung Total BERDASARKAN FILTER TANGGAL
         $totalDanaMasuk = (clone $query)->where('status', 'success')->sum('amount');
-        $totalPending = (clone $query)->where('status', 'pending')->count();
 
-        return view('topups.index', compact('topups', 'totalDanaMasuk', 'totalPending', 'startDate', 'endDate', 'search'));
+        // PENTING: 'pending' pada topup manual dan gateway artinya BEDA.
+        // Manual  = menunggu keputusan admin (butuh aksi).
+        // Gateway = menunggu ortu membayar (tidak butuh aksi admin).
+        // Mencampurnya membuat admin merasa ada antrean yang sebenarnya tidak ada.
+        $pendingManual = (clone $query)
+            ->where('status', 'pending')
+            ->where('payment_method', Topup::MANUAL_METHOD)
+            ->count();
+
+        $pendingGateway = (clone $query)
+            ->where('status', 'pending')
+            ->whereIn('payment_method', Topup::GATEWAY_METHODS)
+            ->count();
+
+        return view('topups.index', compact(
+            'topups',
+            'totalDanaMasuk',
+            'pendingManual',
+            'pendingGateway',
+            'startDate',
+            'endDate',
+            'search'
+        ));
     }
 
     // 🔥 FUNGSI EXPORT EXCEL (CSV)

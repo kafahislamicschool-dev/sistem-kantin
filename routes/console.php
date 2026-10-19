@@ -21,3 +21,11 @@ Schedule::command('kantin:purge-activity-logs --days=365')
     ->dailyAt('02:45')
     ->withoutOverlapping()
     ->onOneServer();
+
+// Tagihan gateway yang tidak dibayar dalam masa berlaku ditutup agar ortu
+// bisa membuat tagihan baru. Tiap 15 menit; ringan karena hanya menyentuh
+// baris 'pending' milik gateway (tidak ada saldo yang pernah masuk).
+Schedule::command('kantin:expire-gateway-topups')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();

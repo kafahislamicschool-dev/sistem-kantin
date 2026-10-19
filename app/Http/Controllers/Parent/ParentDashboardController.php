@@ -42,9 +42,29 @@ class ParentDashboardController extends Controller
             $selected = $children->firstWhere('id', $childId) ?? $children->first();
         }
 
+        // TAGIHAN BELUM DIBAYAR: tampil di beranda supaya ortu tidak perlu
+        // membuka riwayat untuk tahu ada tagihan menggantung. Hanya tagihan
+        // gateway yang masih 'pending' DAN belum lewat masa berlaku; yang
+        // sudah kedaluwarsa tidak ditampilkan agar tidak menyesatkan.
+        $unpaidTopups = collect();
+
+        if ($selected) {
+            $unpaidTopups = Topup::query()
+                ->where('student_id', $selected->id)
+                ->where('parent_id', $user->id)
+                ->where('status', Topup::STATUS_PENDING)
+                ->whereIn('payment_method', Topup::GATEWAY_METHODS)
+                ->where('created_at', '>', now()->subMinutes(
+                    (int) config('kantin.parent_portal.topup_expiry_minutes', 1440)
+                ))
+                ->latest('id')
+                ->get();
+        }
+
         return view('parent.dashboard', [
             'children' => $children,
             'selected' => $selected,
+            'unpaidTopups' => $unpaidTopups,
         ]);
     }
 
@@ -125,9 +145,13 @@ class ParentDashboardController extends Controller
 
         // LIMIT SPAM TOPUP MANUAL: Maksimal 2x pengajuan per 24 jam per siswa/akun ortu
         if ($validated['method'] === 'pending_manual') {
+            // Hanya hitung pengajuan yang MASIH menunggu admin. Pengajuan yang
+            // sudah ditolak / kedaluwarsa tidak boleh memakan kuota 24 jam:
+            // sebelumnya ortu terkunci padahal belum ada yang diproses.
             $recentManualCount = Topup::where('student_id', $student->id)
                 ->where('parent_id', $request->user()->id)
                 ->where('payment_method', 'pending_manual')
+                ->where('status', Topup::STATUS_PENDING)
                 ->where('created_at', '>=', now()->subHours(24))
                 ->count();
 

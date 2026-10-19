@@ -215,7 +215,7 @@ class ActivityLogTest extends TestCase
             'student_id' => $student->id,
             'parent_id' => $admin->id,
             'amount' => 100000,
-            'payment_method' => 'manual',
+            'payment_method' => Topup::MANUAL_METHOD,
             'status' => Topup::STATUS_PENDING,
         ]);
 
