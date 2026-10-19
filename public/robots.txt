@@ -1,2 +1,23 @@
+# Area admin, POS, portal ortu, dan integrasi tidak untuk diindeks mesin pencari.
 User-agent: *
-Disallow:
+Disallow: /settings
+Disallow: /products
+Disallow: /suppliers
+Disallow: /students
+Disallow: /users
+Disallow: /classes
+Disallow: /reports
+Disallow: /integrations
+Disallow: /pos
+Disallow: /topups
+Disallow: /transactions
+Disallow: /profile
+Disallow: /parent
+Disallow: /api
+Disallow: /dashboard
+Disallow: /login
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /confirm-password
+Disallow: /verify-email
+Disallow: /storage

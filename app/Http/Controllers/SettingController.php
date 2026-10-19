@@ -22,7 +22,9 @@ class SettingController extends Controller
             'bank_name' => 'nullable|string|max:100',
             'bank_account_number' => 'nullable|string|max:50',
             'bank_account_name' => 'nullable|string|max:150',
-            'logo_path' => 'nullable|image|mimes:jpeg,png,jpg,svg|max:2048',
+            // SVG sengaja TIDAK diizinkan: SVG bisa memuat <script>/<foreignObject>
+            // sehingga lolos sebagai XSS tersimpan. Pakai PNG/JPG/WebP saja.
+            'logo_path' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'favicon_path' => 'nullable|image|mimes:png,ico|max:1024',
         ]);
 

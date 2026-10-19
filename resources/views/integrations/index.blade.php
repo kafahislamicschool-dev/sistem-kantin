@@ -71,8 +71,15 @@
                         </div>
                         <div>
                             <label class="block text-[11px] font-black text-gray-500 uppercase tracking-widest mb-2">Password Database</label>
-                            <input type="password" name="password" value="{{ $setting->password ?? '' }}" class="w-full rounded-2xl border-gray-200 focus:border-indigo-500 focus:ring focus:ring-indigo-500 focus:ring-opacity-20 py-3.5 px-4 font-black text-gray-800 shadow-sm bg-gray-50 focus:bg-white transition-colors tracking-widest" placeholder="••••••••">
-                            <p class="text-[10px] text-gray-400 mt-2 font-bold">Kosongkan jika database tidak menggunakan password.</p>
+                            {{-- Password TIDAK pernah dirender ke HTML (dulu value berisi plaintext). --}}
+                            <input type="password" name="password" value="" autocomplete="new-password" class="w-full rounded-2xl border-gray-200 focus:border-indigo-500 focus:ring focus:ring-indigo-500 focus:ring-opacity-20 py-3.5 px-4 font-black text-gray-800 shadow-sm bg-gray-50 focus:bg-white transition-colors tracking-widest" placeholder="{{ $setting->hasStoredPassword() ? '•••••••• (tersimpan)' : 'Belum ada password' }}">
+                            <p class="text-[10px] text-gray-400 mt-2 font-bold">
+                                @if ($setting->hasStoredPassword())
+                                    Password sudah tersimpan (terenkripsi). Isi hanya jika ingin menggantinya.
+                                @else
+                                    Kosongkan jika database tidak menggunakan password.
+                                @endif
+                            </p>
                         </div>
                     </div>
 

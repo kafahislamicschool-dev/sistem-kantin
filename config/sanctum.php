@@ -47,7 +47,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // 7 hari. Token API (portal/mobile) tidak boleh hidup selamanya;
+    // set null = token tidak pernah kedaluwarsa.
+    'expiration' => env('SANCTUM_EXPIRATION_MINUTES', 60 * 24 * 7),
 
     /*
     |--------------------------------------------------------------------------
