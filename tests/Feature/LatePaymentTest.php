@@ -57,6 +57,49 @@ class LatePaymentTest extends TestCase
         $this->assertTrue($credited);
         $this->assertSame(Topup::STATUS_SUCCESS, $topup->fresh()->status);
         $this->assertSame(50000.0, (float) $student->fresh()->wallet_balance);
+
+        // Jejak audit wajib ada: admin mencari pembayaran telat di activity_logs,
+        // bukan di file log. Tanpa baris ini kejadiannya tidak pernah terlihat.
+        $this->assertDatabaseHas('activity_logs', [
+            'event' => 'topup_late_payment',
+            'subject_id' => $topup->id,
+        ]);
+        $this->assertStringContainsString('TELAT', (string) $topup->fresh()->review_note);
+    }
+
+    public function test_espay_pembayaran_telat_setelah_kedaluwarsa_tetap_dikredit(): void
+    {
+        $student = $this->siswa();
+        $topup = $this->tagihan($student, Topup::STATUS_EXPIRED, 'espay');
+
+        // Pintu masuk nyata notifikasi ESPAY: signature sudah lolos & nominal
+        // cocok, jadi $verifiedFunds = true.
+        $credited = app(\App\Services\EspayTopupService::class)->creditTopup($topup, true);
+
+        $this->assertTrue($credited);
+        $this->assertSame(Topup::STATUS_SUCCESS, $topup->fresh()->status);
+        $this->assertSame(50000.0, (float) $student->fresh()->wallet_balance);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'event' => 'topup_late_payment',
+            'subject_id' => $topup->id,
+        ]);
+        $this->assertStringContainsString('TELAT', (string) $topup->fresh()->review_note);
+    }
+
+    public function test_espay_tagihan_kedaluwarsa_tanpa_bukti_dana_tidak_dikredit(): void
+    {
+        $student = $this->siswa();
+        $topup = $this->tagihan($student, Topup::STATUS_EXPIRED, 'espay');
+
+        $credited = app(\App\Services\EspayTopupService::class)->creditTopup($topup, false);
+
+        $this->assertFalse($credited);
+        $this->assertSame(0.0, (float) $student->fresh()->wallet_balance);
+        $this->assertDatabaseMissing('activity_logs', [
+            'event' => 'topup_late_payment',
+            'subject_id' => $topup->id,
+        ]);
     }
 
     public function test_tagihan_kedaluwarsa_tanpa_bukti_dana_tidak_dikredit(): void

@@ -479,10 +479,18 @@ class IpaymuTopupService
 
             if ($lateExpired) {
                 // Dicatat terpisah: tanda masa berlaku kurang panjang atau ortu
-                // perlu diingatkan. Jangan pernah diam-diam.
+                // perlu diingatkan. Jangan pernah diam-diam — Log::warning saja
+                // tidak cukup, admin membaca tabel activity_logs, bukan file log.
                 Log::warning('iPaymu: pembayaran telat diterima setelah tagihan kedaluwarsa.', [
                     'order_id' => $locked->order_id,
                     'amount' => $amount,
+                ]);
+
+                ActivityLogger::record('topup_late_payment', $locked, [
+                    'description' => 'Pembayaran telat diterima: ' . $locked->order_id . ' (ipaymu)',
+                    'amount' => $amount,
+                    'payment_method' => 'ipaymu',
+                    'reference' => $locked->order_id,
                 ]);
             }
 

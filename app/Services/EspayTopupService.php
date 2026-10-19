@@ -288,14 +288,11 @@ class EspayTopupService
             $newBalance = $oldBalance + $amount;
 
             $locked->status = Topup::STATUS_SUCCESS;
+            $locked->reviewed_at = now();
+            $locked->review_note = ($lateExpired
+                ? 'Pembayaran TELAT setelah kedaluwarsa'
+                : 'Pembayaran Espay terverifikasi');
             $locked->save();
-
-            if ($lateExpired) {
-                Log::warning('Espay: pembayaran telat diterima setelah tagihan kedaluwarsa.', [
-                    'order_id' => $locked->order_id,
-                    'amount' => $amount,
-                ]);
-            }
 
             $student->wallet_balance = $newBalance;
             $student->save();
@@ -320,6 +317,24 @@ class EspayTopupService
                 'payment_method' => 'espay',
                 'reference' => $locked->order_id,
             ]);
+
+            // PEMBAYARAN TELAT dicatat sebagai baris audit tersendiri, bukan cuma
+            // Log::warning: ortu membayar setelah tagihan kedaluwarsa artinya masa
+            // berlaku tagihan kurang panjang atau orang tua perlu dihubungi.
+            // Jangan pernah diam-diam — baris ini yang dicari admin nanti.
+            if ($lateExpired) {
+                Log::warning('Espay: pembayaran telat diterima setelah tagihan kedaluwarsa.', [
+                    'order_id' => $locked->order_id,
+                    'amount' => $amount,
+                ]);
+
+                ActivityLogger::record('topup_late_payment', $locked, [
+                    'description' => 'Pembayaran telat diterima: ' . $locked->order_id . ' (espay)',
+                    'amount' => $amount,
+                    'payment_method' => 'espay',
+                    'reference' => $locked->order_id,
+                ]);
+            }
 
             return true;
         });
