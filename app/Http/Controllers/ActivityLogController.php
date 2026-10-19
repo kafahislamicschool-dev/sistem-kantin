@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\ActivityLogExport;
 use App\Models\ActivityLog;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -92,7 +94,7 @@ class ActivityLogController extends Controller
      * Dibatasi 92 hari per export agar tidak menarik ratusan ribu baris ke
      * memori; kalau admin butuh rentang lebih panjang, export bertahap.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request)
     {
         $from = $request->input('from') ?: now()->subDays(30)->toDateString();
         $to = $request->input('to') ?: now()->toDateString();
@@ -116,7 +118,14 @@ class ActivityLogController extends Controller
             $query->where('flag_needs_review', true);
         }
 
-        $filename = 'tracking-log-' . $start->format('Ymd') . '-' . $end->format('Ymd') . '.csv';
+        $base = 'tracking-log-' . $start->format('Ymd') . '-' . $end->format('Ymd');
+
+        // XLSX: satu klik langsung rapi di Excel (kolom auto-width, teks aman).
+        if ($request->input('format') === 'xlsx') {
+            return Excel::download(new ActivityLogExport($query), $base . '.xlsx');
+        }
+
+        $filename = $base . '.csv';
 
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');

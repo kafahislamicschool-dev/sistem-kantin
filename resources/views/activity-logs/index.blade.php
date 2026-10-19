@@ -80,7 +80,19 @@
                         <button type="submit" class="flex-1 px-4 py-3 bg-[#1A9BD5] text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-[#1580b3]">Filter</button>
                         <a href="{{ route('activity-logs.index') }}" class="px-4 py-3 bg-gray-100 text-gray-600 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-gray-200">Reset</a>
                     </div>
-                    <a href="{{ route('activity-logs.export', $filters) }}" class="md:col-span-2 px-4 py-3 bg-emerald-500 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-emerald-600 text-center">Export CSV (maks 92 hari)</a>
+                    {{-- Dua format: XLSX untuk dibuka rapi di Excel, CSV untuk
+                         diolah mesin (impor ke sistem lain). --}}
+                    <div class="md:col-span-2 grid grid-cols-2 gap-2">
+                        <a href="{{ route('activity-logs.export', array_merge($filters ?? [], ['format' => 'xlsx'])) }}"
+                           class="px-4 py-3 bg-emerald-500 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-emerald-600 text-center">
+                            Export Excel
+                        </a>
+                        <a href="{{ route('activity-logs.export', $filters ?? []) }}"
+                           class="px-4 py-3 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-emerald-100 text-center">
+                            Export CSV
+                        </a>
+                    </div>
+                    <p class="md:col-span-2 text-[11px] text-gray-400 font-medium">Maks 92 hari per export. Excel: langsung rapi. CSV: untuk diolah sistem lain.</p>
                 </form>
             </div>
 
