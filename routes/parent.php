@@ -72,10 +72,9 @@ Route::prefix('parent')->name('parent.')->group(function () {
             ->middleware('throttle:20,1')
             ->name('claim-child.store');
 
-        // Profil: hanya ganti nama tampilan & kata sandi opsional.
-        // Akun portal tidak memakai email, jadi tidak ada ganti email.
+        // Profil: hanya ganti nama tampilan.
+        // Akun portal tidak memakai email & password.
         Route::get('profile', [ParentDashboardController::class, 'showProfile'])->name('profile');
         Route::put('profile', [ParentDashboardController::class, 'updateProfile'])->name('profile.update');
-        Route::put('profile/password', [ParentDashboardController::class, 'updatePassword'])->name('profile.password');
     });
 });

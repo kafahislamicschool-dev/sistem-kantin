@@ -133,6 +133,7 @@ class ParentDashboardController extends Controller
                 return back()->with('error', 'Batas pengajuan tercapai. Pengajuan top-up manual dibatasi maksimal 2x dalam 24 jam untuk mencegah spam.');
             }
         }
+        // (limit spam hanya berlaku topup manual; topup espay tidak dibatasi)
 
         // FAIL-CLOSED: pembayaran online belum tersedia bila key Midtrans kosong.
         if ($validated['method'] === 'espay' && ! $this->onlinePaymentAvailable()) {
@@ -160,8 +161,13 @@ class ParentDashboardController extends Controller
             return redirect()->route('parent.topup.confirm', $topup);
         }
 
-        return redirect()->route('parent.topup', $student)
-            ->with('success', 'Permintaan topup Rp ' . number_format((float) $validated['amount'], 0, ',', '.') . ' terkirim dan menunggu persetujuan admin/kasir.');
+        // ESPAY: arahkan ortu ke halaman pembayaran (Embed Kit Espay).
+        // Data key dikirim via form POST server-to-browser agar tidak lolos log.
+        return response()->view('parent.espay-redirect', [
+            'kitUrl' => rtrim((string) config('kantin.espay.kit_url'), '/'),
+            'key' => (string) config('kantin.espay.api_key'),
+            'paymentId' => $topup->order_id,
+        ]);
     }
 
     /**
@@ -277,29 +283,6 @@ class ParentDashboardController extends Controller
         $user->save();
 
         return back()->with('status', 'Nama berhasil diperbarui.');
-    }
-
-    /**
-     * Password OPSIONAL: ortu boleh memasang password sendiri untuk masuk
-     * lebih cepat di lain waktu. Login utama TETAP 3 data pembanding, jadi
-     * akun tanpa password tetap aman & berfungsi.
-     */
-    public function updatePassword(Request $request)
-    {
-        $user = $request->user();
-
-        $request->validate([
-            'password' => ['required', 'confirmed', 'min:8', 'max:72'],
-        ], [
-            'password.confirmed' => 'Konfirmasi password tidak sama.',
-            'password.min' => 'Password minimal 8 karakter.',
-        ]);
-
-        $user->password = Hash::make($request->input('password'));
-        $user->setRememberToken(\Str::random(60));
-        $user->save();
-
-        return back()->with('status', 'Password berhasil disimpan.');
     }
 
     // ---------------------------------------------------------------------

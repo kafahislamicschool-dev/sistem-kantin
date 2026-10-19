@@ -74,7 +74,20 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $credentials = $this->only('email', 'password');
+
+        // SEC: Pintu masuk /login utama HANYA untuk staf sekolah (Admin & Kasir).
+        // Akun orang tua wajib lewat Portal Orang Tua (/parent/login) dengan verifikasi 3 data siswa.
+        $user = \App\Models\User::where('email', $credentials['email'])->first();
+        if ($user && $user->role === 'parent') {
+            RateLimiter::hit($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'email' => 'Akun orang tua tidak dapat masuk lewat halaman ini. Silakan gunakan Portal Orang Tua.',
+            ]);
+        }
+
+        if (! Auth::attempt($credentials, $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

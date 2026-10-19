@@ -40,36 +40,6 @@
         </button>
     </form>
 
-    {{-- Password opsional --}}
-    <h2 class="mt-6 mb-2 text-sm font-black text-gray-500 uppercase tracking-wider px-1">Kata Sandi (Opsional)</h2>
-    <form method="POST" action="{{ route('parent.profile.password') }}" class="bg-white rounded-2xl shadow-sm p-5 space-y-4">
-        @csrf
-        @method('PUT')
-
-        <p class="text-xs text-gray-500 font-medium leading-relaxed">
-            Tidak wajib. Portal tetap bisa dimasuki dengan 3 data anak tanpa kata sandi.
-            Isi hanya bila Anda ingin menambah lapisan keamanan di perangkat ini.
-        </p>
-
-        <div>
-            <label for="new_password" class="block text-sm font-bold text-gray-700 mb-1">Kata Sandi Baru</label>
-            <input id="new_password" name="password" type="password" autocomplete="new-password"
-                   class="w-full tap px-4 py-3 rounded-2xl border-2 @error('password') border-rose-400 @else border-gray-200 @enderror focus:border-[#1A9BD5] focus:ring-0 text-base font-semibold"
-                   placeholder="Minimal 8 karakter">
-            @error('password') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
-        </div>
-
-        <div>
-            <label for="new_password_confirmation" class="block text-sm font-bold text-gray-700 mb-1">Konfirmasi Kata Sandi Baru</label>
-            <input id="new_password_confirmation" name="password_confirmation" type="password" autocomplete="new-password"
-                   class="w-full tap px-4 py-3 rounded-2xl border-2 border-gray-200 focus:border-[#1A9BD5] focus:ring-0 text-base font-semibold">
-        </div>
-
-        <button type="submit" class="tap w-full py-3 rounded-2xl bg-[#1A9BD5] hover:bg-[#1585b8] text-white font-bold shadow-lg active:scale-[0.98] transition">
-            Simpan Kata Sandi
-        </button>
-    </form>
-
     {{-- Logout --}}
     <form method="POST" action="{{ route('parent.logout') }}" class="mt-6">
         @csrf
