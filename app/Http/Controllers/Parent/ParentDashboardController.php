@@ -161,15 +161,29 @@ class ParentDashboardController extends Controller
             return redirect()->route('parent.topup.confirm', $topup);
         }
 
-        // ESPAY: halaman pembayaran Embed Kit resmi (iframe + JS signature).
-        // Docs: sandbox-kit.espay.id/docs/v2/docespay/embedkit.php — hanya butuh
-        // key + paymentId; channel pembayaran dipilih user di dalam iframe.
+        // ESPAY: halaman pembayaran Embed Kit resmi (iframe).
+        // URL iframe dibangun server-side mengikuti algoritma SGOSignature
+        // (docs embedkit): signature = SHA1(paymentId + '590' + key), lalu
+        // parameter key/paymentId/backUrl ditambahkan — persis seperti yang
+        // dilakukan JS kit, tapi tanpa ketergantungan JS eksternal.
         $kitBase = rtrim((string) config('kantin.espay.kit_url'), '/');
+        $paymentId = $topup->order_id;
+        $key = (string) config('kantin.espay.api_key');
+        $signature = strtoupper(sha1($paymentId . '590' . $key));
+
+        $iframeUrl = $kitBase
+            . '/plugin/merchantkey/'
+            . '?signature=' . urlencode($signature)
+            . '&domain=' . urlencode(request()->getHost())
+            . '&' . http_build_query([
+                'key' => $key,
+                'paymentId' => $paymentId,
+                'backUrl' => route('parent.topup.history'),
+            ]);
 
         return response()->view('parent.espay-redirect', [
-            'jsUrl' => $kitBase . '/public/signature/js',
-            'key' => (string) config('kantin.espay.api_key'),
-            'paymentId' => $topup->order_id,
+            'iframeUrl' => $iframeUrl,
+            'paymentId' => $paymentId,
             'backUrl' => route('parent.topup.history'),
         ]);
     }
