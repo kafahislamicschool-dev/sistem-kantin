@@ -20,20 +20,8 @@
         <div class="spinner"></div>
         <h1>Mengarahkan ke halaman pembayaran…</h1>
         <p>Order: {{ $paymentId }}</p>
-        <noscript>
-            <form method="POST" action="{{ $kitUrl }}/receiving/payment">
-                <input type="hidden" name="key" value="{{ $key }}">
-                <input type="hidden" name="payment_id" value="{{ $paymentId }}">
-                <button type="submit">Lanjut ke Pembayaran</button>
-            </form>
-        </noscript>
+        <noscript><a href="{{ $orderUrl }}">Lanjut ke Pembayaran</a></noscript>
     </div>
-    <form id="payForm" method="POST" action="{{ $kitUrl }}/receiving/payment">
-        <input type="hidden" name="key" value="{{ $key }}">
-        <input type="hidden" name="payment_id" value="{{ $paymentId }}">
-    </form>
-    <script>
-        document.getElementById('payForm').submit();
-    </script>
+    <script>window.location.replace({!! json_encode($orderUrl) !!});</script>
 </body>
 </html>
