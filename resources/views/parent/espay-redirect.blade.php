@@ -4,24 +4,39 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Mengarahkan ke Pembayaran — Kantin Kaffah</title>
+    <title>Halaman Pembayaran — Kantin Kaffah</title>
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background:#f3f4f6; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
-        .card { background:#fff; border-radius:1.25rem; padding:2rem; text-align:center; box-shadow:0 4px 14px rgba(0,0,0,.08); }
-        .spinner { width:2.5rem; height:2.5rem; border:3px solid #e5e7eb; border-top-color:#1A9BD5; border-radius:50%; margin:0 auto 1rem; animation:spin 1s linear infinite; }
-        @keyframes spin { to { transform:rotate(360deg); } }
-        h1 { font-size:1rem; color:#111827; margin:0 0 .25rem; }
-        p { font-size:.8rem; color:#6b7280; margin:0 0 1.25rem; }
-        button { background:#1A9BD5; color:#fff; border:0; border-radius:.75rem; padding:.6rem 1.25rem; font-weight:700; font-size:.8rem; cursor:pointer; }
+        body { font-family: system-ui, -apple-system, sans-serif; background:#f3f4f6; margin:0; }
+        .wrap { max-width: 420px; margin: 2.5rem auto; padding: 0 1rem; }
+        .card { background:#fff; border-radius:1.25rem; padding:1.25rem; box-shadow:0 4px 14px rgba(0,0,0,.08); }
+        .note { text-align:center; color:#6b7280; font-size:.8rem; margin:0 0 1rem; }
+        iframe { width:100%; min-height:640px; border:0; border-radius:.75rem; }
     </style>
 </head>
 <body>
-    <div class="card">
-        <div class="spinner"></div>
-        <h1>Mengarahkan ke halaman pembayaran…</h1>
-        <p>Order: {{ $paymentId }}</p>
-        <noscript><a href="{{ $orderUrl }}">Lanjut ke Pembayaran</a></noscript>
+    <div class="wrap">
+        <p class="note">Order: {{ $paymentId }} — pilih channel pembayaran di bawah.</p>
+        <div class="card">
+            <iframe id="sgoplus-iframe"
+                sandbox="allow-same-origin allow-scripts allow-top-navigation allow-forms"
+                src="" scrolling="no" frameborder="0"></iframe>
+        </div>
+        <noscript>
+            <p class="note">JavaScript tidak aktif. Pembayaran online membutuhkan JavaScript.</p>
+        </noscript>
     </div>
-    <script>window.location.replace({!! json_encode($orderUrl) !!});</script>
+    <script type="text/javascript" src="{{ $jsUrl }}"></script>
+    <script type="text/javascript">
+        window.onload = function () {
+            var data = {
+                key: {{ json_encode($key) }},
+                paymentId: {{ json_encode($paymentId) }},
+                backUrl: {{ json_encode($backUrl) }}
+            };
+            var sgoPlusIframe = document.getElementById("sgoplus-iframe");
+            if (sgoPlusIframe !== null) sgoPlusIframe.src = SGOSignature.getIframeURL(data);
+            SGOSignature.receiveForm();
+        };
+    </script>
 </body>
 </html>

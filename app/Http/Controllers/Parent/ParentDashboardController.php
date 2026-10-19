@@ -161,17 +161,16 @@ class ParentDashboardController extends Controller
             return redirect()->route('parent.topup.confirm', $topup);
         }
 
-        // ESPAY: arahkan ortu ke halaman pembayaran (redirect resmi Espay).
-        // Format sesuai docs embedkit: /index/order/?url=<callback>&commCode=<comm>&paymentId=<order_id>
-        $orderUrl = rtrim((string) config('kantin.espay.kit_url'), '/')
-            . '/index/order/'
-            . '?url=' . urlencode(route('parent.topup.history'))
-            . '&commCode=' . urlencode((string) config('kantin.espay.comm_code'))
-            . '&paymentId=' . urlencode($topup->order_id);
+        // ESPAY: halaman pembayaran Embed Kit resmi (iframe + JS signature).
+        // Docs: sandbox-kit.espay.id/docs/v2/docespay/embedkit.php — hanya butuh
+        // key + paymentId; channel pembayaran dipilih user di dalam iframe.
+        $kitBase = rtrim((string) config('kantin.espay.kit_url'), '/');
 
         return response()->view('parent.espay-redirect', [
-            'orderUrl' => $orderUrl,
+            'jsUrl' => $kitBase . '/public/signature/js',
+            'key' => (string) config('kantin.espay.api_key'),
             'paymentId' => $topup->order_id,
+            'backUrl' => route('parent.topup.history'),
         ]);
     }
 
