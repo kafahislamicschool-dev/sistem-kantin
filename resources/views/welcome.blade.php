@@ -31,7 +31,7 @@
                         @endif
                     </div>
 
-                    <div>
+                    <div class="flex items-center gap-2">
                         @if (Route::has('login'))
                             @auth
                                 <a href="{{ url('/dashboard') }}" class="inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-black text-white font-black py-2.5 px-6 rounded-full transition-all duration-300 hover:shadow-lg hover:-translate-y-0.5 text-sm tracking-wide">
@@ -39,10 +39,17 @@
                                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
                                 </a>
                             @else
-                                <a href="{{ route('login') }}" class="inline-flex items-center justify-center gap-2 bg-[#1A9BD5] hover:bg-blue-600 text-white font-black py-2.5 px-8 rounded-full shadow-md shadow-blue-500/30 transition-all duration-300 hover:shadow-lg hover:shadow-blue-500/40 hover:-translate-y-0.5 text-sm tracking-wider uppercase">
-                                    Login Sistem
-                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" /></svg>
+                                {{-- Staf: disembunyikan di layar kecil agar tidak berdesakan --}}
+                                <a href="{{ route('login') }}" class="hidden sm:inline-flex items-center justify-center gap-2 text-gray-500 hover:text-gray-900 font-bold py-2.5 px-4 rounded-full transition-all duration-300 text-xs tracking-wide">
+                                    Login Staf
                                 </a>
+
+                                @if (Route::has('parent.login'))
+                                    <a href="{{ route('parent.login') }}" class="inline-flex items-center justify-center gap-2 bg-[#1A9BD5] hover:bg-blue-600 text-white font-black py-2.5 px-5 sm:px-7 rounded-full shadow-md shadow-blue-500/30 transition-all duration-300 hover:shadow-lg hover:shadow-blue-500/40 hover:-translate-y-0.5 text-xs sm:text-sm tracking-wider uppercase">
+                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                                        <span>Portal Ortu</span>
+                                    </a>
+                                @endif
                             @endauth
                         @endif
                     </div>
@@ -82,13 +89,30 @@
                                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                             </a>
                         @else
-                            <a href="{{ route('login') }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#1A9BD5] hover:bg-blue-600 text-white font-black py-4 px-10 rounded-2xl shadow-lg shadow-blue-500/30 transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/40 hover:-translate-y-1 text-base tracking-wide">
-                                Mulai Sekarang
-                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                            @if (Route::has('parent.login'))
+                                <a href="{{ route('parent.login') }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#1A9BD5] hover:bg-blue-600 text-white font-black py-4 px-10 rounded-2xl shadow-lg shadow-blue-500/30 transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/40 hover:-translate-y-1 text-base tracking-wide">
+                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                                    Portal Orang Tua
+                                </a>
+                            @endif
+
+                            <a href="{{ route('login') }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white hover:bg-gray-50 text-gray-700 font-black py-4 px-10 rounded-2xl border-2 border-gray-200 shadow-sm transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 text-base tracking-wide">
+                                Login Staf
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" /></svg>
                             </a>
                         @endauth
                     @endif
                 </div>
+
+                {{-- Penjelasan dua pintu masuk, supaya pengunjung tidak salah klik --}}
+                @guest
+                    @if (Route::has('parent.login'))
+                        <p class="mt-6 text-xs sm:text-sm text-gray-400 font-medium px-6">
+                            Orang tua murid masuk lewat <b class="text-gray-600">Portal Orang Tua</b>.
+                            Guru &amp; petugas kantin masuk lewat <b class="text-gray-600">Login Staf</b>.
+                        </p>
+                    @endif
+                @endguest
             </div>
 
             <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-24">
