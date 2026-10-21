@@ -34,13 +34,16 @@
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                 <h3 class="font-bold text-gray-800 mb-3">Panduan Import</h3>
                 <ol class="list-decimal list-inside text-sm text-gray-600 space-y-1.5">
-                    <li>Unduh <a href="{{ route('students.import.template') }}" class="text-primary font-semibold underline">template CSV</a> sebagai contoh format.</li>
-                    <li>Isi kolom: <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">nis</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">nama</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">kelas</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">tanggal lahir</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">no hp</code>.</li>
-                    <li>Kolom <b>no hp</b> bersifat opsional, tetapi <b>wajib</b> bila orang tua ingin masuk Portal Orang Tua (dipakai 4 digit terakhirnya sebagai kode verifikasi).</li>
+                    <li>Unduh <a href="{{ route('students.import.template') }}" class="text-primary font-semibold underline">template CSV</a> — kolomnya sudah lengkap dan pasti terbaca sistem.</li>
+                    <li>Kolom <b>wajib</b>: <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">nis</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">nama</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">kelas</code>.</li>
+                    <li>Kolom <b>opsional</b>: <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">tanggal lahir</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">no hp</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">nfc</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">saldo awal</code>, <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">email</code>.</li>
+                    <li>Kolom <b>no hp</b> adalah nomor <b>orang tua</b>. Tanpa kolom ini siswa tetap bisa diimport, tetapi orang tuanya <b>belum bisa masuk Portal Orang Tua</b>.</li>
                     <li>Kolom <b>kelas</b> harus sama persis dengan nama kelas yang sudah dibuat di menu <b>Kelas</b>.</li>
-                    <li>Format tanggal yang diterima: <b>YYYY-MM-DD</b>, <b>DD/MM/YYYY</b>, atau <b>DD-MM-YYYY</b>.</li>
+                    <li>Kolom <b>nfc</b> berisi kode kartu (hex 8-20 karakter, mis. <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">E28069150000401B</code>) dan tidak boleh dipakai siswa lain.</li>
+                    <li>Kolom <b>saldo awal</b> menerima angka 0 - 10.000.000. Setiap saldo tercatat di riwayat saldo &amp; log aktivitas.</li>
+                    <li>Format tanggal yang diterima: <b>YYYY-MM-DD</b>, <b>DD/MM/YYYY</b>, <b>DD-MM-YYYY</b>, atau sel bertipe tanggal Excel.</li>
                     <li>Maksimal 5.000 baris &amp; ukuran file 5 MB.</li>
-                    <li>Sistem akan menampilkan <b>preview</b> per baris sebelum data disimpan permanen.</li>
+                    <li>Sistem menampilkan <b>preview</b> per baris sebelum data disimpan permanen. Kolom yang tidak dikenali akan dilaporkan.</li>
                 </ol>
             </div>
 

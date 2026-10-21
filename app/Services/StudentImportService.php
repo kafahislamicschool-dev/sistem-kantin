@@ -4,15 +4,16 @@ namespace App\Services;
 
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Models\WalletLog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv as CsvReader;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 /**
- * PORTAL ORANG TUA — FASE 1 (Bulk Import Siswa)
+ * PORTAL ORANG TUA — Bulk Import Siswa (CSV & XLSX)
  *
  * Service untuk membaca file CSV/XLSX berisi data siswa dan memvalidasi
  * setiap baris SEBELUM commit. Library: phpoffice/phpspreadsheet (sudah
@@ -26,6 +27,12 @@ use PhpOffice\PhpSpreadsheet\Reader\Csv as CsvReader;
  *  - Baris error TIDAK menggagalkan seluruh import: dilaporkan per baris.
  *    Commit tetap atomic (satu DB transaction).
  *  - Preview: parse + validasi tanpa menulis apa pun ke DB.
+ *
+ * KOLOM YANG DIDUKUNG:
+ *  - nis (wajib), nama (wajib), kelas (wajib)
+ *  - tanggal lahir, no hp (orang tua), nfc, saldo awal, email (opsional)
+ *  - Kolom di luar daftar ini DILAPORKAN sebagai "tidak dikenal" dan tidak
+ *    pernah dibuang diam-diam — admin harus tahu datanya tidak masuk.
  */
 class StudentImportService
 {
@@ -36,20 +43,32 @@ class StudentImportService
     public const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
     /**
-     * Kolom yang diharapkan (urutan header fleksibel, dicocokkan by-name).
+     * Semua kolom yang dikenali. Urutan header di file bebas — pencocokan
+     * dilakukan by-name, bukan by-position.
      */
+    public const EXPECTED_HEADERS = [
+        'nis', 'nama', 'kelas', 'tanggal lahir', 'no hp', 'nfc', 'saldo awal', 'email',
+    ];
+
     /**
-     * FASE 4: kolom "no hp" ditambahkan karena Portal Orang Tua memakai
-     * 4 digit terakhir nomor HP sebagai salah satu data pembanding.
-     * Kolom ini OPSIONAL (baris tanpa HP tetap valid) — tetapi tanpa HP,
-     * orang tua siswa tersebut belum bisa masuk portal.
+     * Kolom yang WAJIB ada di header file. Sisanya opsional.
+     *
+     * Hanya NIS + Nama: data lain punya konsekuensi bila salah (saldo =
+     * uang sungguhan, HP = kunci login ortu), jadi baris dengan kolom
+     * opsional kosong tetap boleh masuk — tetapi dilaporkan di preview.
      */
-    public const EXPECTED_HEADERS = ['nis', 'nama', 'kelas', 'tanggal lahir', 'no hp'];
+    public const REQUIRED_HEADERS = ['nis', 'nama'];
+
+    /**
+     * Batas saldo awal yang diterima saat import.
+     * Selaras dengan StudentController@store (0 - 10.000.000).
+     */
+    public const MAX_INITIAL_BALANCE = 10000000;
 
     /**
      * Parse file (CSV/XLSX) menjadi array baris mentah (associative).
      *
-     * @return array{rows: array<int, array<string,string>>, header_map: array<string,string>, error: string|null}
+     * @return array{rows: array<int, array<string,string>>, header_map: array<string,int>, unknown_headers: array<int,string>, error: string|null}
      */
     public function parse(UploadedFile $file): array
     {
@@ -65,7 +84,7 @@ class StudentImportService
             // SEC: jangan bocorkan detail internal ke user; catat ke log.
             Log::error('Import siswa: gagal membaca file. ' . $e->getMessage());
 
-            return ['rows' => [], 'header_map' => [], 'error' => 'File tidak bisa dibaca. Pastikan format CSV/XLSX benar dan tidak rusak.'];
+            return ['rows' => [], 'header_map' => [], 'unknown_headers' => [], 'error' => 'File tidak bisa dibaca. Pastikan format CSV/XLSX benar dan tidak rusak.'];
         }
 
         // Buang baris kosong sepenuhnya.
@@ -74,16 +93,30 @@ class StudentImportService
         }));
 
         if (empty($sheetRows)) {
-            return ['rows' => [], 'header_map' => [], 'error' => 'File kosong atau tidak ada baris data.'];
+            return ['rows' => [], 'header_map' => [], 'unknown_headers' => [], 'error' => 'File kosong atau tidak ada baris data.'];
         }
 
         $header = array_shift($sheetRows);
         $headerMap = $this->mapHeaders($header);
 
+        // Kolom yang TIDAK dikenali. Dulu dibuang diam-diam sehingga admin
+        // mengira saldo awal / nomor NFC ikut masuk padahal tidak.
+        $unknownHeaders = [];
+        foreach ($header as $cell) {
+            $label = trim((string) $cell);
+            if ($label === '') {
+                continue;
+            }
+            if ($this->recognizeHeader($label) === null) {
+                $unknownHeaders[] = $label;
+            }
+        }
+
         if (! isset($headerMap['nis']) || ! isset($headerMap['nama'])) {
             return [
                 'rows' => [],
                 'header_map' => [],
+                'unknown_headers' => $unknownHeaders,
                 'error' => 'Header wajib memuat kolom "nis" dan "nama". Header terdeteksi: ' . implode(', ', array_map('strval', $header)),
             ];
         }
@@ -92,6 +125,7 @@ class StudentImportService
             return [
                 'rows' => [],
                 'header_map' => [],
+                'unknown_headers' => $unknownHeaders,
                 'error' => 'Jumlah baris melebihi batas maksimum ' . self::MAX_ROWS . ' baris.',
             ];
         }
@@ -105,7 +139,7 @@ class StudentImportService
             $rows[] = $row;
         }
 
-        return ['rows' => $rows, 'header_map' => $headerMap, 'error' => null];
+        return ['rows' => $rows, 'header_map' => $headerMap, 'unknown_headers' => $unknownHeaders, 'error' => null];
     }
 
     /**
@@ -121,23 +155,31 @@ class StudentImportService
             return mb_strtolower(trim($c->name));
         });
 
-        // NIS yang sudah ada di DB → set untuk cek duplikat cepat.
+        // NIS & NFC yang sudah ada di DB → set untuk cek duplikat cepat
+        // (tanpa query per baris; import 5000 baris tetap ringan).
         $existingNis = Student::query()->whereNotNull('nis')->pluck('nis')
             ->map(fn ($v) => (string) $v)->flip()->all();
+        $existingNfc = Student::query()->whereNotNull('nfc_card_id')->pluck('nfc_card_id')
+            ->map(fn ($v) => mb_strtoupper(trim((string) $v)))->flip()->all();
 
         $valid = [];
         $invalid = [];
         $seenNis = []; // deteksi duplikat DI DALAM file itu sendiri
+        $seenNfc = [];
 
         foreach ($rows as $i => $row) {
             $lineNumber = $i + 2; // +1 header, +1 karena baris manusia mulai dari 1
             $errors = [];
+            $warnings = [];
 
-            $nis = $row['nis'] ?? '';
-            $nama = $row['nama'] ?? '';
-            $kelasName = $row['kelas'] ?? '';
-            $dob = $row['tanggal lahir'] ?? '';
-            $phone = $row['no hp'] ?? '';
+            $nis       = trim((string) ($row['nis'] ?? ''));
+            $nama      = trim((string) ($row['nama'] ?? ''));
+            $kelasName = trim((string) ($row['kelas'] ?? ''));
+            $dob       = trim((string) ($row['tanggal lahir'] ?? ''));
+            $phone     = trim((string) ($row['no hp'] ?? ''));
+            $nfc       = trim((string) ($row['nfc'] ?? ''));
+            $saldoRaw  = trim((string) ($row['saldo awal'] ?? ''));
+            $email     = trim((string) ($row['email'] ?? ''));
 
             // --- NIS wajib ---
             if ($nis === '') {
@@ -177,27 +219,77 @@ class StudentImportService
             if ($dob !== '') {
                 $dobNormalized = $this->normalizeDate($dob);
                 if ($dobNormalized === null) {
-                    $errors[] = "Tanggal lahir '{$dob}' tidak valid (gunakan format YYYY-MM-DD, DD/MM/YYYY, atau DD-MM-YYYY).";
+                    $errors[] = "Tanggal lahir '{$dob}' tidak valid. Gunakan format YYYY-MM-DD, DD/MM/YYYY, atau DD-MM-YYYY (sel Excel bertipe tanggal juga diterima).";
                 } elseif ($dobNormalized > now()->toDateString()) {
                     $errors[] = 'Tanggal lahir tidak boleh di masa depan.';
                     $dobNormalized = null;
                 }
             }
 
-            // --- FASE 4: Nomor HP (opsional, tapi divalidasi bila diisi) ---
+            // --- Nomor HP ORANG TUA (opsional, divalidasi bila diisi) ---
             // Excel sering mengubah nomor menjadi notasi ilmiah (6.28123E+11)
             // atau menambahkan +62/0/spasi/strip. Semua dinormalisasi ke
             // digit saja, lalu disimpan dalam format 08xxxxxxxxxx.
             $phoneNormalized = null;
-            if (trim($phone) !== '') {
+            if ($phone !== '') {
                 $phoneNormalized = $this->normalizePhone($phone);
                 if ($phoneNormalized === null) {
                     $errors[] = "Nomor HP '{$phone}' tidak valid. Gunakan 10-15 digit angka, contoh 081234567890.";
+                }
+            } else {
+                // Bukan error: siswa tetap boleh diimport. Tapi tanpa nomor HP,
+                // orang tua TIDAK bisa masuk Portal Orang Tua sama sekali.
+                $warnings[] = 'Tanpa nomor HP orang tua — akun portal tidak bisa dibuat, jadi orang tua belum bisa login.';
+            }
+
+            // --- Nomor kartu NFC (opsional) ---
+            // SEC: hanya hex 8-20 karakter, dan tidak boleh dipakai siswa lain.
+            // Nomor NFC adalah identitas kartu fisik: duplikat = satu kartu
+            // bisa memotong saldo dua siswa, jadi ini ditolak keras.
+            $nfcNormalized = null;
+            if ($nfc !== '') {
+                $nfcUpper = mb_strtoupper($nfc);
+                if (! preg_match('/^[A-F0-9]{8,20}$/', $nfcUpper)) {
+                    $errors[] = "Nomor NFC '{$nfc}' tidak valid (harus kode hex 8-20 karakter, contoh E28069150000401B).";
+                } elseif (isset($seenNfc[$nfcUpper])) {
+                    $errors[] = "Nomor NFC '$nfcUpper' duplikat di dalam file (baris {$seenNfc[$nfcUpper]}).";
+                } elseif (isset($existingNfc[$nfcUpper])) {
+                    $errors[] = "Nomor NFC '$nfcUpper' sudah dipakai siswa lain.";
+                } else {
+                    $nfcNormalized = $nfcUpper;
+                }
+            }
+
+            // --- Saldo awal (opsional) ---
+            // SEC: ini UANG. Batas 0 s/d 10 juta, hanya digit (pemisah ribuan
+            // dibuang), dan setiap penulisan dicatat ke WalletLog.
+            $saldoNormalized = null;
+            if ($saldoRaw !== '') {
+                $saldoNormalized = $this->normalizeMoney($saldoRaw);
+                if ($saldoNormalized === null) {
+                    $errors[] = "Saldo awal '{$saldoRaw}' tidak valid. Isi angka 0 - " . number_format(self::MAX_INITIAL_BALANCE, 0, ',', '.') . '.';
+                } elseif ($saldoNormalized > self::MAX_INITIAL_BALANCE) {
+                    $errors[] = 'Saldo awal melebihi batas Rp ' . number_format(self::MAX_INITIAL_BALANCE, 0, ',', '.') . '.';
+                    $saldoNormalized = null;
+                }
+            }
+
+            // --- Email siswa (opsional) ---
+            $emailNormalized = null;
+            if ($email !== '') {
+                if (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 255) {
+                    $errors[] = "Email '{$email}' tidak valid.";
+                } else {
+                    $emailNormalized = $email;
                 }
             }
 
             if (empty($errors)) {
                 $seenNis[$nis] = $lineNumber;
+                if ($nfcNormalized !== null) {
+                    $seenNfc[$nfcNormalized] = $lineNumber;
+                }
+
                 $valid[] = [
                     'line' => $lineNumber,
                     'nis' => $nis,
@@ -206,9 +298,40 @@ class StudentImportService
                     'class_name' => $classes->get(mb_strtolower(trim($kelasName)))->name,
                     'date_of_birth' => $dobNormalized,
                     'phone' => $phoneNormalized,
+                    'nfc_card_id' => $nfcNormalized,
+                    'initial_balance' => $saldoNormalized,
+                    'email' => $emailNormalized,
+                    'warnings' => $warnings,
                 ];
             } else {
-                $invalid[] = ['line' => $lineNumber, 'nis' => $nis, 'name' => $nama, 'errors' => $errors];
+                $invalid[] = [
+                    'line' => $lineNumber,
+                    'nis' => $nis,
+                    'name' => $nama,
+                    'errors' => $errors,
+                ];
+            }
+        }
+
+        $totalBalance = 0;
+        $withWarnings = 0;
+        $withoutPhone = 0;
+        $withNfc = 0;
+        $withBalance = 0;
+        foreach ($valid as $v) {
+            $amount = (float) ($v['initial_balance'] ?? 0);
+            $totalBalance += $amount;
+            if ($amount > 0) {
+                $withBalance++;
+            }
+            if (! empty($v['nfc_card_id'])) {
+                $withNfc++;
+            }
+            if (! empty($v['warnings'])) {
+                $withWarnings++;
+            }
+            if (empty($v['phone'])) {
+                $withoutPhone++;
             }
         }
 
@@ -219,6 +342,11 @@ class StudentImportService
                 'total' => count($rows),
                 'valid' => count($valid),
                 'invalid' => count($invalid),
+                'with_nfc' => $withNfc,
+                'with_balance' => $withBalance,
+                'total_balance' => $totalBalance,
+                'without_phone' => $withoutPhone,
+                'with_warnings' => $withWarnings,
             ],
         ];
     }
@@ -226,37 +354,186 @@ class StudentImportService
     /**
      * Commit baris valid ke DB secara atomic.
      *
+     * Saldo awal ikut ditulis, TAPI selalu lewat dua jalur audit:
+     *   1. WalletLog  → riwayat saldo siswa (yang dilihat ortu & admin)
+     *   2. activity_logs (ActivityLogger::recordMoney) → jejak pelaku
+     * Tanpa keduanya, saldo bisa muncul tanpa asal-usul.
+     *
      * @param  array<int, array<string,mixed>>  $validRows
-     * @return int jumlah baris tersimpan
+     * @return array{saved:int, skipped:int, balance_total:float}
      */
-    public function commit(array $validRows): int
+    public function commit(array $validRows): array
     {
         return DB::transaction(function () use ($validRows) {
             $saved = 0;
+            $skipped = 0;
+            $balanceTotal = 0.0;
+
             foreach ($validRows as $row) {
-                // Defensif: NIS selalu dicek ulang tepat sebelum simpan untuk
-                // menutup celah race condition (dua import bersamaan).
+                // Defensif: NIS & NFC selalu dicek ulang tepat sebelum simpan
+                // untuk menutup celah race condition (dua import bersamaan).
                 if (Student::where('nis', $row['nis'])->exists()) {
+                    $skipped++;
+                    continue;
+                }
+
+                $nfc = $row['nfc_card_id'] ?? null;
+                if ($nfc !== null && Student::where('nfc_card_id', $nfc)->exists()) {
+                    $skipped++;
                     continue;
                 }
 
                 // SEC (mass assignment): status & wallet_balance tidak lewat
-                // create(); set eksplisit. Siswa baru selalu 'active' & saldo 0.
+                // create(); set eksplisit. Siswa baru selalu 'active'.
                 $student = new Student();
                 $student->nis = $row['nis'];
                 $student->name = $row['name'];
                 $student->class_id = $row['class_id'];
                 $student->date_of_birth = $row['date_of_birth'];
                 $student->phone = $row['phone'] ?? null;
+                $student->nfc_card_id = $nfc;
+                $student->email = $row['email'] ?? null;
                 $student->wallet_balance = 0;
                 $student->status = 'active';
                 $student->save();
 
+                $initial = (float) ($row['initial_balance'] ?? 0);
+                if ($initial > 0) {
+                    $student->wallet_balance = $initial;
+                    $student->save();
+
+                    WalletLog::create([
+                        'student_id' => $student->id,
+                        'type' => 'topup',
+                        'amount' => $initial,
+                        'last_balance' => 0,
+                        'new_balance' => $initial,
+                        'description' => 'Saldo awal dari import data siswa',
+                    ]);
+
+                    \App\Services\ActivityLogger::recordMoney(
+                        'wallet_adjust',
+                        $student,
+                        $initial,
+                        0,
+                        $initial,
+                        [
+                            'description' => 'Saldo awal dari import data siswa',
+                            'payment_method' => 'import',
+                        ]
+                    );
+
+                    $balanceTotal += $initial;
+                }
+
                 $saved++;
             }
 
-            return $saved;
+            return ['saved' => $saved, 'skipped' => $skipped, 'balance_total' => $balanceTotal];
         });
+    }
+
+    /**
+     * Kenali satu sel header → nama field internal, atau null bila asing.
+     * Dipakai baik oleh mapHeaders() maupun deteksi kolom tak dikenal.
+     */
+    private function recognizeHeader(string $cell): ?string
+    {
+        $key = mb_strtolower(trim($cell));
+        $key = str_replace(['_', '-', '.'], ' ', $key);
+        $key = preg_replace('/\s+/', ' ', $key);
+        $key = trim($key);
+
+        // Normalisasi sinonim kolom yang umum dipakai admin.
+        $aliases = [
+            // --- NIS ---
+            'nis' => 'nis',
+            'nomor induk siswa' => 'nis',
+            'nomor induk' => 'nis',
+            'no induk' => 'nis',
+            'nomor induk siswa nasional' => 'nis',
+            'n i s' => 'nis',
+            'nim' => 'nis',
+
+            // --- Nama ---
+            'nama' => 'nama',
+            'nama lengkap' => 'nama',
+            'nama siswa' => 'nama',
+            'nama murid' => 'nama',
+            'name' => 'nama',
+
+            // --- Kelas ---
+            'kelas' => 'kelas',
+            'nama kelas' => 'kelas',
+            'class' => 'kelas',
+            'rombel' => 'kelas',
+            'tingkat' => 'kelas',
+
+            // --- Tanggal lahir ---
+            'tanggal lahir' => 'tanggal lahir',
+            'tgl lahir' => 'tanggal lahir',
+            'tgllahir' => 'tanggal lahir',
+            'tanggal lahir siswa' => 'tanggal lahir',
+            'date of birth' => 'tanggal lahir',
+            'birth date' => 'tanggal lahir',
+            'dob' => 'tanggal lahir',
+
+            // --- Nomor HP / WhatsApp ORANG TUA ---
+            'no hp' => 'no hp',
+            'no. hp' => 'no hp',
+            'nomor hp' => 'no hp',
+            'nomor handphone' => 'no hp',
+            'no handphone' => 'no hp',
+            'handphone' => 'no hp',
+            'hp' => 'no hp',
+            'no wa' => 'no hp',
+            'nomor wa' => 'no hp',
+            'no whatsapp' => 'no hp',
+            'nomor whatsapp' => 'no hp',
+            'whatsapp' => 'no hp',
+            'wa' => 'no hp',
+            'telepon' => 'no hp',
+            'no telepon' => 'no hp',
+            'nomor telepon' => 'no hp',
+            'phone' => 'no hp',
+            'phone number' => 'no hp',
+            'mobile' => 'no hp',
+            'no hp orang tua' => 'no hp',
+            'no hp ortu' => 'no hp',
+            'hp orang tua' => 'no hp',
+            'hp ortu' => 'no hp',
+            'kontak orang tua' => 'no hp',
+            'kontak ortu' => 'no hp',
+
+            // --- Kartu NFC ---
+            'nfc' => 'nfc',
+            'no nfc' => 'nfc',
+            'nomor nfc' => 'nfc',
+            'nfc card' => 'nfc',
+            'nfc card id' => 'nfc',
+            'nomor kartu' => 'nfc',
+            'no kartu' => 'nfc',
+            'kartu nfc' => 'nfc',
+            'id kartu' => 'nfc',
+            'card id' => 'nfc',
+            'rfid' => 'nfc',
+            'uid' => 'nfc',
+
+            // --- Saldo awal ---
+            'saldo awal' => 'saldo awal',
+            'saldo' => 'saldo awal',
+            'initial balance' => 'saldo awal',
+            'saldo registrasi' => 'saldo awal',
+            'deposit awal' => 'saldo awal',
+
+            // --- Email siswa ---
+            'email' => 'email',
+            'e mail' => 'email',
+            'alamat email' => 'email',
+            'email siswa' => 'email',
+        ];
+
+        return $aliases[$key] ?? null;
     }
 
     /**
@@ -269,48 +546,9 @@ class StudentImportService
     {
         $map = [];
         foreach ($header as $index => $cell) {
-            $key = mb_strtolower(trim((string) $cell));
-            $key = str_replace(['_', '-'], ' ', $key);
-            $key = preg_replace('/\s+/', ' ', $key);
-
-            // Normalisasi sinonim kolom yang umum dipakai admin.
-            $aliases = [
-                'nis' => 'nis',
-                'nomor induk siswa' => 'nis',
-                'no induk' => 'nis',
-                'nama' => 'nama',
-                'nama lengkap' => 'nama',
-                'nama siswa' => 'nama',
-                'kelas' => 'kelas',
-                'nama kelas' => 'kelas',
-                'class' => 'kelas',
-                'tanggal lahir' => 'tanggal lahir',
-                'tgl lahir' => 'tanggal lahir',
-                'tgllahir' => 'tanggal lahir',
-                'date of birth' => 'tanggal lahir',
-                'dob' => 'tanggal lahir',
-                // FASE 4: nomor HP / WhatsApp untuk login Portal Orang Tua.
-                'no hp' => 'no hp',
-                'no. hp' => 'no hp',
-                'nomor hp' => 'no hp',
-                'nomor handphone' => 'no hp',
-                'no handphone' => 'no hp',
-                'handphone' => 'no hp',
-                'hp' => 'no hp',
-                'no wa' => 'no hp',
-                'nomor wa' => 'no hp',
-                'no whatsapp' => 'no hp',
-                'whatsapp' => 'no hp',
-                'wa' => 'no hp',
-                'telepon' => 'no hp',
-                'no telepon' => 'no hp',
-                'phone' => 'no hp',
-                'phone number' => 'no hp',
-                'mobile' => 'no hp',
-            ];
-
-            if (isset($aliases[$key])) {
-                $map[$aliases[$key]] = $index;
+            $field = $this->recognizeHeader((string) $cell);
+            if ($field !== null) {
+                $map[$field] = $index;
             }
         }
 
@@ -318,7 +556,7 @@ class StudentImportService
     }
 
     /**
-     * FASE 4: normalisasi nomor HP/WhatsApp ke digit saja (format 08...).
+     * Normalisasi nomor HP/WhatsApp ke digit saja (format 08...).
      *
      * Menangani bentuk yang sering muncul dari Excel & isian manual:
      *   +62 812-3456-7890  → 081234567890
@@ -356,11 +594,110 @@ class StudentImportService
     }
 
     /**
+     * Normalisasi nilai uang menjadi float.
+     *
+     * Menerima "50000", "50.000", "50,000", "Rp 50.000", "50000.00".
+     * Menolak nilai negatif dan nilai yang mengandung karakter aneh.
+     */
+    private function normalizeMoney(mixed $value): ?float
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+
+        // Notasi ilmiah dari Excel tidak bisa dipulihkan dengan aman.
+        if (preg_match('/[eE]\+?\d+$/', $raw)) {
+            return null;
+        }
+
+        // Buang prefix mata uang & spasi.
+        $clean = preg_replace('/[Rr][Pp]\.?\s*/', '', $raw);
+        $clean = str_replace(' ', '', (string) $clean);
+
+        // Hanya angka, titik, koma, dan tanda minus yang diizinkan.
+        if (! preg_match('/^-?[\d.,]+$/', $clean)) {
+            return null;
+        }
+
+        // Format Indonesia: titik = pemisah ribuan, koma = desimal.
+        // Format Inggris: koma = ribuan, titik = desimal.
+        // Heuristik: pemisah yang muncul TERAKHIR dan diikuti 1-2 digit
+        // dianggap desimal; sisanya pemisah ribuan.
+        $lastComma = strrpos($clean, ',');
+        $lastDot = strrpos($clean, '.');
+
+        if ($lastComma !== false && $lastDot !== false) {
+            if ($lastComma > $lastDot) {
+                // 1.234,56 → Indonesia
+                $clean = str_replace('.', '', $clean);
+                $clean = str_replace(',', '.', $clean);
+            } else {
+                // 1,234.56 → Inggris
+                $clean = str_replace(',', '', $clean);
+            }
+        } elseif ($lastComma !== false) {
+            $decimals = strlen($clean) - $lastComma - 1;
+            $clean = ($decimals === 1 || $decimals === 2)
+                ? str_replace(',', '.', $clean)
+                : str_replace(',', '', $clean);
+        } elseif ($lastDot !== false) {
+            $decimals = strlen($clean) - $lastDot - 1;
+            // "50.000" → 50000 (ribuan), "50000.00" → 50000.00 (desimal)
+            if ($decimals === 3 || $decimals === 0) {
+                $clean = str_replace('.', '', $clean);
+            }
+        }
+
+        if (! is_numeric($clean)) {
+            return null;
+        }
+
+        $amount = (float) $clean;
+
+        if ($amount < 0) {
+            return null;
+        }
+
+        return round($amount, 2);
+    }
+
+    /**
      * Normalisasi tanggal dari beberapa format umum ke Y-m-d.
+     *
+     * Termasuk SERIAL NUMBER Excel: bila admin mengetik tanggal di Excel,
+     * sel bertipe tanggal tersimpan sebagai angka (mis. 42233 untuk
+     * 2015-08-17), bukan teks. Dulu angka ini ditolak sehingga import
+     * XLSX praktis tidak bisa dipakai.
      */
     private function normalizeDate(string $value): ?string
     {
         $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+
+        // --- Serial number Excel ---
+        // Rentang wajar: 1 (1900-01-01) s/d 2958465 (9999-12-31).
+        // Nilai di luar itu bukan tanggal Excel yang masuk akal.
+        if (preg_match('/^\d+(\.\d+)?$/', $value)) {
+            $serial = (float) $value;
+            if ($serial >= 1 && $serial <= 2958465) {
+                try {
+                    $dt = ExcelDate::excelToDateTimeObject($serial);
+
+                    // Excel punya bug 1900 leap year; PhpSpreadsheet sudah
+                    // mengoreksinya, tapi tetap sanity-check hasilnya.
+                    $year = (int) $dt->format('Y');
+                    if ($year >= 1900 && $year <= 2100) {
+                        return $dt->format('Y-m-d');
+                    }
+                } catch (\Throwable $e) {
+                    // jatuh ke parser teks di bawah
+                }
+            }
+        }
+
         $formats = ['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'Y/m/d'];
 
         foreach ($formats as $format) {

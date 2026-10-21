@@ -30,9 +30,44 @@
                     <p class="text-xs font-bold text-rose-500 uppercase tracking-wider">Baris Error</p>
                     <p class="text-3xl font-black text-rose-600 mt-1">{{ $summary['invalid'] }}</p>
                 </div>
+                <div class="bg-white rounded-2xl border border-sky-100 shadow-sm p-5">
+                    <p class="text-xs font-bold text-sky-500 uppercase tracking-wider">Total Saldo Awal</p>
+                    <p class="text-2xl font-black text-sky-600 mt-1">Rp {{ number_format($summary['total_balance'] ?? 0, 0, ',', '.') }}</p>
+                </div>
             </div>
 
-            {{-- Baris error --}}
+            {{-- Saldo awal: peringatan tegas karena ini uang sungguhan --}}
+            @if (($summary['total_balance'] ?? 0) > 0)
+                <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 text-sm">
+                    <p class="font-bold mb-1">Import ini akan mengisi saldo siswa.</p>
+                    <p class="text-xs">
+                        {{ $summary['with_balance'] }} siswa mendapat saldo awal, total
+                        <b>Rp {{ number_format($summary['total_balance'], 0, ',', '.') }}</b>.
+                        Setiap saldo tercatat di riwayat saldo siswa dan log aktivitas.
+                    </p>
+                </div>
+            @endif
+
+            {{-- Kolom yang tidak dikenal: TIDAK diimport --}}
+            @if (! empty($unknownHeaders))
+                <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+                    <p class="font-bold mb-1">Kolom berikut diabaikan ({{ count($unknownHeaders) }})</p>
+                    <p class="text-xs mb-2">Isi kolom ini <b>tidak akan diimport</b>. Periksa ejaan header bila datanya memang dibutuhkan.</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach ($unknownHeaders as $unknown)
+                            <span class="px-2 py-0.5 rounded-md bg-white border border-amber-300 text-amber-700 text-xs font-mono">{{ $unknown }}</span>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            {{-- Siswa tanpa nomor HP ortu: tetap masuk, tapi tidak bisa klaim portal --}}
+            @if (! empty($summary['without_phone']))
+                <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+                    <p class="font-bold mb-1">{{ $summary['without_phone'] }} siswa tanpa nomor HP orang tua</p>
+                    <p class="text-xs">Data tetap diimport, tetapi orang tua siswa tersebut <b>belum bisa masuk Portal Orang Tua</b> sampai nomor HP diisi.</p>
+                </div>
+            @endif
             @if (! empty($invalid))
                 <div class="bg-white rounded-2xl border border-rose-100 shadow-sm overflow-hidden">
                     <div class="px-6 py-4 border-b border-rose-100 bg-rose-50/50">
@@ -80,7 +115,9 @@
                                     <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Nama</th>
                                     <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Kelas</th>
                                     <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Tgl Lahir</th>
-                                    <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">No. HP</th>
+                                    <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">No. HP Ortu</th>
+                                    <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">NFC</th>
+                                    <th class="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Saldo Awal</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-50">
@@ -92,7 +129,23 @@
                                         <td class="px-4 py-2.5 text-gray-600">{{ $row['class_name'] }}</td>
                                         <td class="px-4 py-2.5 text-gray-600">{{ $row['date_of_birth'] ?? '-' }}</td>
                                         <td class="px-4 py-2.5 text-gray-600">{{ $row['phone'] ?? '-' }}</td>
+                                        <td class="px-4 py-2.5 text-gray-500 font-mono text-xs">{{ $row['nfc_card_id'] ?? '-' }}</td>
+                                        <td class="px-4 py-2.5 text-right font-semibold {{ ($row['initial_balance'] ?? 0) > 0 ? 'text-emerald-600' : 'text-gray-300' }}">
+                                            {{ ($row['initial_balance'] ?? 0) > 0 ? 'Rp ' . number_format($row['initial_balance'], 0, ',', '.') : '-' }}
+                                        </td>
                                     </tr>
+                                    @if (! empty($row['warnings']))
+                                        <tr class="bg-amber-50/40">
+                                            <td></td>
+                                            <td colspan="8" class="px-4 pb-2.5 -mt-1">
+                                                @foreach ($row['warnings'] as $warning)
+                                                    <p class="text-[11px] text-amber-700 flex items-start gap-1.5">
+                                                        <span class="shrink-0">⚠</span><span>{{ $warning }}</span>
+                                                    </p>
+                                                @endforeach
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>

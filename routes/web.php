@@ -80,7 +80,12 @@ Route::middleware('auth')->group(function () {
         Route::resource('users', UserController::class);
 
         // D. Manajemen Siswa & Master Kelas
-        Route::get('students-template/download', [StudentController::class, 'downloadTemplate'])->name('students.template');
+        // SATU TEMPLATE: nama route lama (students.template) dipertahankan
+        // agar tautan lama & bookmark tidak putus, tetapi sekarang menunjuk
+        // ke template resmi milik StudentImportController — kolomnya selalu
+        // sama dengan yang dibaca importer.
+        Route::get('students-template/download', [StudentController::class, 'downloadTemplate'])
+            ->name('students.template');
 
         // FASE 1 PORTAL ORTU: Bulk import siswa (CSV & XLSX) dengan preview.
         // Didaftarkan SEBELUM Route::resource supaya 'students/import/*'

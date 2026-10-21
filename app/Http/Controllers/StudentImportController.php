@@ -53,6 +53,10 @@ class StudentImportController extends Controller
 
         $result = $this->importService->validate($parsed['rows']);
 
+        // Kolom di file yang tidak dikenali. Ditampilkan agar admin tahu
+        // datanya TIDAK diimport (dulu hilang tanpa peringatan apa pun).
+        $unknownHeaders = $parsed['unknown_headers'] ?? [];
+
         // Simpan hanya baris VALID + ringkasan ke session. Baris mentah tidak
         // disimpan supaya session tetap kecil dan tidak bisa jadi vektor abuse.
         $request->session()->put(self::SESSION_KEY, [
@@ -65,6 +69,7 @@ class StudentImportController extends Controller
             'valid' => $result['valid'],
             'invalid' => $result['invalid'],
             'summary' => $result['summary'],
+            'unknownHeaders' => $unknownHeaders,
         ]);
     }
 
@@ -99,11 +104,25 @@ class StudentImportController extends Controller
 
         $summary = $preview['summary'] ?? [];
 
-        return redirect()->route('students.index')->with('success', sprintf(
-            'Import selesai! %d siswa berhasil disimpan. %d baris dilewati karena error.',
-            $saved,
+        $savedCount = is_array($saved) ? (int) ($saved['saved'] ?? 0) : (int) $saved;
+        $skippedCount = is_array($saved) ? (int) ($saved['skipped'] ?? 0) : 0;
+        $balanceTotal = is_array($saved) ? (float) ($saved['balance_total'] ?? 0) : 0.0;
+
+        $message = sprintf(
+            'Import selesai! %d siswa berhasil disimpan. %d baris error dilewati.',
+            $savedCount,
             (int) ($summary['invalid'] ?? 0)
-        ));
+        );
+
+        if ($skippedCount > 0) {
+            $message .= sprintf(' %d baris dilewati karena NIS/NFC sudah dipakai.', $skippedCount);
+        }
+
+        if ($balanceTotal > 0) {
+            $message .= ' Total saldo awal terisi: Rp ' . number_format($balanceTotal, 0, ',', '.') . '.';
+        }
+
+        return redirect()->route('students.index')->with('success', $message);
     }
 
     /** Batalkan preview (bersihkan session). */
@@ -129,11 +148,13 @@ class StudentImportController extends Controller
             $out = fopen('php://output', 'w');
             // BOM UTF-8 supaya Excel membaca aksen/karakter dengan benar.
             fwrite($out, "\xEF\xBB\xBF");
-            // FASE 4: kolom "no hp" wajib ada di template agar orang tua bisa
-            // masuk Portal Orang Tua (4 digit terakhir dipakai sebagai kode).
-            fputcsv($out, ['nis', 'nama', 'kelas', 'tanggal lahir', 'no hp']);
-            fputcsv($out, ['1001', 'Ahmad Fauzan', 'Kelas 1', '2015-08-17', '081234567890']);
-            fputcsv($out, ['1002', 'Siti Aminah', 'Kelas 1', '2015-03-02', '081298765432']);
+            // Template lengkap: semua kolom yang didukung importer.
+            // - nis + nama + kelas  : WAJIB
+            // - tanggal lahir, no hp, nfc, saldo awal, email : OPSIONAL
+            // Kolom "no hp" adalah nomor ORANG TUA (kunci login portal).
+            fputcsv($out, StudentImportService::EXPECTED_HEADERS, ',', '"', '\\');
+            fputcsv($out, ['1001', 'Ahmad Fauzan', 'Kelas 1', '2015-08-17', '081234567890', 'E28069150000401B', '50000', 'ortu1@contoh.com'], ',', '"', '\\');
+            fputcsv($out, ['1002', 'Siti Aminah', 'Kelas 1', '2015-03-02', '081298765432', '', '0', ''], ',', '"', '\\');
             fclose($out);
         };
 
