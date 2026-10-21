@@ -80,15 +80,10 @@
                             </div>
 
                             <div class="space-y-6">
-                                <div>
-                                    <label class="block font-medium text-sm text-gray-700 mb-1">Orang Tua / Wali</label>
-                                    <select name="user_id" class="w-full rounded-lg border-gray-300 focus:border-primary focus:ring focus:ring-primary focus:ring-opacity-50 transition shadow-sm">
-                                        @foreach($parents as $parent)
-                                            <option value="{{ $parent->id }}">{{ $parent->name }} ({{ $parent->email }})</option>
-                                        @endforeach
-                                    </select>
-                                    <p class="text-xs text-gray-400 mt-1">Akun orang tua harus didaftarkan user terlebih dahulu.</p>
-                                </div>
+                                {{-- Akun orang tua TIDAK diisi di sini. Portal Orang Tua
+                                     membuatnya otomatis saat ortu masuk dengan NIS +
+                                     tanggal lahir + 4 digit terakhir No. HP. Form ini
+                                     khusus DATA SISWA. --}}
 
                                 <div class="bg-blue-50 p-5 rounded-xl border border-blue-100">
                                     <label class="block font-bold text-sm text-blue-800 mb-2 flex items-center gap-2">

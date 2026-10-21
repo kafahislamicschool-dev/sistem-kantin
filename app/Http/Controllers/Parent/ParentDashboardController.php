@@ -126,6 +126,8 @@ class ParentDashboardController extends Controller
             'ipaymuAvailable' => app(IpaymuTopupService::class)->available(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
+            // Batas pengajuan manual ditampilkan ke ortu (jangan hardcode di view).
+            'maxManualPerDay' => max(1, (int) config('kantin.parent_portal.topup_manual_max_per_day', 3)),
         ]);
     }
 
@@ -144,62 +146,75 @@ class ParentDashboardController extends Controller
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
         ]);
 
-        // LIMIT SPAM TOPUP MANUAL: Maksimal 2x pengajuan per 24 jam per siswa/akun ortu
+        // LIMIT SPAM TOPUP MANUAL: maksimal N pengajuan (default 3) per 24 jam
+        // per siswa untuk AKUN ORTU INI SAJA.
+        //
+        // Hanya hitung pengajuan yang MASIH menunggu admin. Pengajuan yang
+        // sudah ditolak / kedaluwarsa tidak boleh memakan kuota 24 jam.
         if ($validated['method'] === 'pending_manual') {
-            // Hanya hitung pengajuan yang MASIH menunggu admin. Pengajuan yang
-            // sudah ditolak / kedaluwarsa tidak boleh memakan kuota 24 jam:
-            // sebelumnya ortu terkunci padahal belum ada yang diproses.
-            $recentManualCount = Topup::where('student_id', $student->id)
-                ->where('parent_id', $request->user()->id)
+            $maxManualPerDay = max(1, (int) config('kantin.parent_portal.topup_manual_max_per_day', 3));
+
+            $recentManualCount = $this->activeTopupsQuery($request, $student)
                 ->where('payment_method', 'pending_manual')
-                ->where('status', Topup::STATUS_PENDING)
                 ->where('created_at', '>=', now()->subHours(24))
                 ->count();
 
-            if ($recentManualCount >= 2) {
-                return back()->with('error', 'Batas pengajuan tercapai. Pengajuan top-up manual dibatasi maksimal 2x dalam 24 jam untuk mencegah spam.');
+            if ($recentManualCount >= $maxManualPerDay) {
+                return back()->with('error',
+                    'Batas pengajuan tercapai. Pengajuan top-up manual dibatasi maksimal '
+                    . $maxManualPerDay . 'x dalam 24 jam untuk mencegah spam. '
+                    . 'Pengajuan yang sudah diproses admin tidak dihitung, jadi Anda bisa '
+                    . 'mengajukan lagi setelah itu.');
             }
         }
-        // SATU TAGIHAN GATEWAY PADA SATU WAKTU.
+        // KUNCI PER-METODE: satu tagihan aktif PER GATEWAY.
         //
-        // Tanpa ini ortu bisa membuat beberapa tagihan sekaligus lalu membayar
-        // dua-duanya — saldo masuk dua kali untuk satu niat pengisian, dan kita
-        // tidak punya dasar untuk menolak yang kedua. Kunci ini otomatis
-        // terbuka setelah masa berlaku habis (default 24 jam) lewat
-        // kantin:expire-gateway-topups, jadi ortu tidak pernah terkunci
-        // permanen karena tagihan yang sudah mati.
-        $hanging = Topup::query()
-            ->where('student_id', $student->id)
-            ->where('parent_id', $request->user()->id)
-            ->where('status', Topup::STATUS_PENDING)
-            ->whereIn('payment_method', Topup::GATEWAY_METHODS)
-            ->where('created_at', '>', now()->subMinutes(
-                (int) config('kantin.parent_portal.topup_expiry_minutes', 1440)
-            ))
-            ->latest('id')
-            ->first();
+        // Tujuan asli kunci ini hanya mencegah SATU gateway ditagih dua kali
+        // (saldo bisa masuk dua kali untuk satu niat pengisian). Sebelumnya
+        // kuncinya berlaku untuk semua metode, sehingga tagihan iPaymu yang
+        // menggantung ikut mengunci Espay DAN topup manual — padahal manual
+        // adalah jalur terakhir saat ortu salah input di gateway.
+        //
+        // Sekarang: gateway hanya mengunci DIRINYA SENDIRI. Manual tidak pernah
+        // diblokir oleh gateway (dia dijaga batas spamnya sendiri + approval
+        // admin, jadi tidak mungkin menambah saldo otomatis).
+        if (in_array($validated['method'], Topup::GATEWAY_METHODS, true)) {
+            $hanging = $this->activeTopupsQuery($request, $student)
+                ->where('payment_method', $validated['method'])
+                ->latest('id')
+                ->first();
 
-        if ($hanging !== null) {
-            $pesan = 'Masih ada tagihan ' . strtoupper((string) $hanging->payment_method)
-                . ' sebesar Rp ' . number_format((float) $hanging->amount, 0, ',', '.')
-                . ' (' . $hanging->order_id . ') yang belum selesai.';
+            if ($hanging !== null) {
+                $metode = strtoupper((string) $hanging->payment_method);
+                $pesan = 'Masih ada tagihan ' . $metode
+                    . ' sebesar Rp ' . number_format((float) $hanging->amount, 0, ',', '.')
+                    . ' (' . $hanging->order_id . ') yang belum selesai.';
 
-            if ($hanging->canResumePayment()) {
-                $pesan .= ' Selesaikan dulu pembayaran tersebut, atau tunggu sampai '
-                    . $hanging->expiresAt()->format('d M Y H:i')
-                    . ' agar tagihan ditutup otomatis.';
-            } else {
-                $pesan .= ' Tagihan ini dibuat sebelum fitur lanjut-bayar tersedia, '
-                    . 'sehingga tidak bisa dibuka ulang. Tagihan akan ditutup otomatis pada '
-                    . $hanging->expiresAt()->format('d M Y H:i') . '.';
+                if ($hanging->canResumePayment()) {
+                    $pesan .= ' Selesaikan dulu pembayaran tersebut, atau tunggu sampai '
+                        . $hanging->expiresAt()->format('d M Y H:i')
+                        . ' agar tagihan ditutup otomatis.';
+                } else {
+                    $pesan .= ' Tagihan ini dibuat sebelum fitur lanjut-bayar tersedia, '
+                        . 'sehingga tidak bisa dibuka ulang. Tagihan akan ditutup otomatis pada '
+                        . $hanging->expiresAt()->format('d M Y H:i') . '.';
+                }
+
+                // Beri jalan keluar: metode lain tetap bisa dipakai.
+                $alternatif = collect(Topup::GATEWAY_METHODS)
+                    ->reject(fn ($m) => $m === $validated['method'])
+                    ->map(fn ($m) => strtoupper((string) $m))
+                    ->push('TOPUP MANUAL')
+                    ->implode(' / ');
+
+                $pesan .= ' Anda tetap bisa memakai metode lain (' . $alternatif . ') '
+                    . 'bila ingin melanjutkan sekarang.';
+
+                return redirect()
+                    ->route('parent.topup.history')
+                    ->with('error', $pesan);
             }
-
-            return redirect()
-                ->route('parent.topup.history')
-                ->with('error', $pesan);
         }
-
-        // (limit spam hanya berlaku topup manual; topup online tidak dibatasi)
 
         // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
         if ($validated['method'] === 'espay' && ! $this->onlinePaymentAvailable()) {
@@ -515,6 +530,29 @@ class ParentDashboardController extends Controller
      * OWNERSHIP CHECK: pastikan siswa milik ortu yang login.
      * Bila bukan → 403 (bukan 404, supaya jelas ini masalah izin).
      */
+    /**
+     * Query dasar tagihan AKTIF yang menjadi tanggung jawab AKUN ORTU INI.
+     *
+     * ISOLASI PER ORTU: hasilnya SELALU dibatasi `parent_id` milik user yang
+     * login DAN `student_id` siswa yang dipilih. Kunci topup / batas spam satu
+     * orang tua tidak boleh merambat ke siswa lain, ke anak lain, maupun ke
+     * akun orang tua lain. Semua pengecekan kunci WAJIB lewat helper ini agar
+     * tidak ada query yang lupa memasang batas kepemilikan.
+     *
+     * Tagihan yang sudah lewat masa berlaku tidak dihitung (akan ditutup
+     * otomatis oleh kantin:expire-gateway-topups).
+     */
+    private function activeTopupsQuery(Request $request, Student $student)
+    {
+        return Topup::query()
+            ->where('student_id', $student->id)
+            ->where('parent_id', $request->user()->id)
+            ->where('status', Topup::STATUS_PENDING)
+            ->where('created_at', '>', now()->subMinutes(
+                (int) config('kantin.parent_portal.topup_expiry_minutes', 1440)
+            ));
+    }
+
     private function ensureOwns(Student $student): void
     {
         abort_unless(

@@ -139,7 +139,9 @@ class IpaymuTopupService
         // Data pembeli (opsional, membantu rekonsiliasi di dashboard iPaymu).
         if ($parent) {
             $payload['buyerName'] = (string) $parent->name;
-            if (! empty($parent->email)) {
+            // Akun portal orang tua tidak punya email (users.email = NULL).
+            // Jangan kirim string kosong / email sintetis ke iPaymu.
+            if (filled($parent->email)) {
                 $payload['buyerEmail'] = (string) $parent->email;
             }
             if (! empty($parent->phone)) {

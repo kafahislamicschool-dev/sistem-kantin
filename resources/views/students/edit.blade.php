@@ -78,16 +78,9 @@
                             </div>
 
                             <div class="space-y-6">
-                                <div>
-                                    <label class="block font-medium text-sm text-gray-700 mb-1">Orang Tua / Wali</label>
-                                    <select name="user_id" class="w-full rounded-lg border-gray-300 focus:border-primary focus:ring focus:ring-primary focus:ring-opacity-50 transition shadow-sm">
-                                        @foreach($parents as $parent)
-                                            <option value="{{ $parent->id }}" {{ $student->user_id == $parent->id ? 'selected' : '' }}>
-                                                {{ $parent->name }} ({{ $parent->email }})
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
+                                {{-- Tautan orang tua dikelola otomatis oleh Portal Orang Tua
+                                     (NIS + tanggal lahir + 4 digit terakhir No. HP).
+                                     Form ini khusus DATA SISWA saja. --}}
 
                                 <div class="bg-gradient-to-r from-blue-50 to-indigo-50 p-5 rounded-xl border border-blue-100 flex flex-col justify-between h-32">
                                      <div class="flex justify-between items-start">

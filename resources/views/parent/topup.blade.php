@@ -51,9 +51,9 @@
                 <span class="min-w-0">
                     <div class="flex items-center gap-2">
                         <span class="block font-bold text-gray-900 text-sm">Topup Manual (Transfer / Kasir)</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Maks. 2x / 24 Jam</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Maks. {{ $maxManualPerDay }}x / 24 Jam</span>
                     </div>
-                    <span class="block text-xs text-gray-400 font-medium">Ajukan permintaan transfer, kirim bukti ke WA admin (maks 2x per hari).</span>
+                    <span class="block text-xs text-gray-400 font-medium">Ajukan permintaan transfer, kirim bukti ke WA admin (maks {{ $maxManualPerDay }}x per hari).</span>
                 </span>
             </label>
 

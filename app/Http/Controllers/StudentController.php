@@ -34,8 +34,13 @@ class StudentController extends Controller
     public function create()
     {
         $classes = SchoolClass::all();
-        $parents = User::where('role', 'parent')->get(); 
-        return view('students.create', compact('classes', 'parents'));
+
+        // Form siswa hanya berisi DATA SISWA. Akun orang tua tidak dibuat
+        // manual: Portal Orang Tua membuatnya otomatis saat verifikasi
+        // (NIS + tanggal lahir + 4 digit terakhir No. HP). Karena itu daftar
+        // akun ortu tidak lagi dikirim ke view (tidak ada email/akun ortu
+        // yang perlu ditampilkan atau dipilih admin).
+        return view('students.create', compact('classes'));
     }
 
     // 3. SIMPAN SISWA BARU
@@ -100,14 +105,13 @@ class StudentController extends Controller
     public function edit(Student $student)
     {
         $classes = SchoolClass::all();
-        $parents = User::where('role', 'parent')->get();
-        
+
         $walletLogs = WalletLog::where('student_id', $student->id)
             ->latest()
             ->limit(10)
             ->get();
 
-        return view('students.edit', compact('student', 'classes', 'parents', 'walletLogs'));
+        return view('students.edit', compact('student', 'classes', 'walletLogs'));
     }
 
     // 5. UPDATE DATA SISWA

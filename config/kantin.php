@@ -86,6 +86,11 @@ return [
         // belum dibayar DITUTUP (bukan dikredit) supaya ortu bisa membuat
         // tagihan baru. Lihat Topup::scopeOverdueGateway().
         'topup_expiry_minutes' => (int) env('PARENT_TOPUP_EXPIRY_MINUTES', 1440),
+
+        // Batas pengajuan topup MANUAL per 24 jam (per siswa, per akun ortu).
+        // Hanya pengajuan yang masih menunggu admin yang dihitung, sehingga
+        // ortu tidak terkunci oleh pengajuan yang sudah ditolak/kedaluwarsa.
+        'topup_manual_max_per_day' => (int) env('PARENT_TOPUP_MANUAL_MAX_PER_DAY', 3),
     ],
 
 ];

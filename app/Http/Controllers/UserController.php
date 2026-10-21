@@ -10,8 +10,15 @@ class UserController extends Controller
 {
     public function index()
     {
-        // Ambil semua user, urutkan dari yang terbaru
-        $users = User::latest()->paginate(10);
+        // Ambil user staf (admin & kasir) saja, urutkan dari yang terbaru.
+        // Akun orang tua dibuat otomatis oleh Portal Orang Tua dan TIDAK
+        // dikelola dari menu ini: mereka tidak punya email, tidak punya
+        // password yang dipegang ortu, dan tidak boleh diubah/dihapus admin
+        // di sini. Tanpa filter ini, akun portal ikut muncul di Manajemen
+        // User dengan kolom email kosong.
+        $users = User::whereIn('role', ['admin', 'cashier'])
+            ->latest()
+            ->paginate(10);
         return view('users.index', compact('users'));
     }
 

@@ -27,8 +27,8 @@ use Illuminate\Support\Str;
  *
  * KEAMANAN:
  *  - Akun portal: role 'parent' (fail-closed di IsParent), password acak
- *    tak terkirim kemana pun, email sintetis ber-domain .invalid (RFC 2606)
- *    sehingga tidak bisa dipakai menerima email / reset password.
+ *    tak terkirim kemana pun, dan TANPA email sama sekali (users.email = NULL)
+ *    karena login hanya memakai 3 data pembanding.
  *  - Semua penulisan dalam satu transaksi + lockForUpdate agar dua
  *    request paralel tidak membuat dua akun ortu.
  */
@@ -192,14 +192,14 @@ class ParentPortalAuthService
 
     private function createPortalUser(Student $student): User
     {
-        // Email sintetis unik & tak bisa menerima surat (domain .invalid,
-        // dijamin tidak pernah terdaftar di DNS — RFC 2606). Ini menjaga
-        // kolom users.email tetap unik tanpa meminta email ke orang tua.
-        $email = 'portal+' . $student->id . '-' . Str::lower(Str::random(10)) . '@portal.invalid';
-
+        // TANPA EMAIL. Portal ortu hanya memakai NIS + tanggal lahir + 4 digit
+        // terakhir No. HP, jadi email tidak pernah diminta maupun dibuat.
+        // Sebelumnya email sintetis (@portal.invalid) dipakai hanya untuk
+        // memenuhi kolom users.email yang NOT NULL, lalu bocor ke antarmuka
+        // admin. Kolom tersebut kini nullable (lihat migration 2026_10_21).
         $user = new User();
         $user->name = 'Orang Tua ' . $student->name;
-        $user->email = $email;
+        $user->email = null;
         $user->role = 'parent';
         $user->is_portal_account = true;
         // Password acak — tidak pernah ditampilkan / dikirim ke siapa pun.
