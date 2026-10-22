@@ -167,8 +167,48 @@
                                             <div class="flex-shrink-0 h-10 w-10 bg-gradient-to-br from-blue-100 to-blue-50 border border-blue-100 rounded-xl flex items-center justify-center text-[#1A9BD5] font-black text-lg">
                                                 {{ substr($topup->student->name ?? '?', 0, 1) }}
                                             </div>
-                                            <div>
+                                            <div class="min-w-0">
                                                 <div class="text-sm font-bold text-gray-900">{{ $topup->student->name ?? 'Data Dihapus' }}</div>
+                                                @if($topup->student)
+                                                    @php
+                                                        $studentPhone = preg_replace('/[^0-9]/', '', (string) $topup->student->phone);
+                                                        if (str_starts_with($studentPhone, '0')) {
+                                                            $studentPhone = '62' . substr($studentPhone, 1);
+                                                        } elseif (str_starts_with($studentPhone, '8')) {
+                                                            $studentPhone = '62' . $studentPhone;
+                                                        }
+                                                    @endphp
+                                                    <div class="mt-1 space-y-0.5">
+                                                        {{-- NIS --}}
+                                                        <div class="flex items-center gap-1.5 text-[11px] leading-tight">
+                                                            <svg class="w-3 h-3 flex-shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
+                                                            </svg>
+                                                            <span class="font-semibold text-gray-500">NIS:</span>
+                                                            <span class="font-bold text-gray-800 tracking-wide">{{ $topup->student->nis ?: '—' }}</span>
+                                                        </div>
+                                                        {{-- No Telepon (klik untuk WhatsApp) --}}
+                                                        <div class="flex items-center gap-1.5 text-[11px] leading-tight">
+                                                            @if($studentPhone)
+                                                                <a href="https://wa.me/{{ $studentPhone }}" target="_blank" rel="noopener noreferrer"
+                                                                   title="Chat WhatsApp {{ $topup->student->phone }}"
+                                                                   class="group/wa inline-flex items-center gap-1.5 hover:underline decoration-[#1A9BD5]/40 underline-offset-2">
+                                                                    <svg class="w-3 h-3 flex-shrink-0 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
+                                                                    </svg>
+                                                                    <span class="font-semibold text-gray-500">No Telepon:</span>
+                                                                    <span class="font-bold text-[#1A9BD5] group-hover/wa:text-[#1580b3] group-hover/wa:underline">{{ $topup->student->phone }}</span>
+                                                                </a>
+                                                            @else
+                                                                <svg class="w-3 h-3 flex-shrink-0 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
+                                                                </svg>
+                                                                <span class="font-semibold text-gray-400">No Telepon:</span>
+                                                                <span class="font-bold text-gray-400">—</span>
+                                                            @endif
+                                                        </div>
+                                                    </div>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>
