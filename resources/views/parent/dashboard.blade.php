@@ -58,7 +58,7 @@
                                     Rp {{ number_format((float) $unpaid->amount, 0, ',', '.') }}
                                 </p>
                                 <p class="text-xs font-medium text-sky-700 mt-0.5">
-                                    {{ $unpaid->payment_method === 'espay' ? 'Espay' : 'iPaymu' }}
+                                    Flip
                                     &middot; {{ $unpaid->order_id }}
                                 </p>
                                 @if($unpaid->expiresAt())

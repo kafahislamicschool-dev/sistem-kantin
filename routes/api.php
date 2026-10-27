@@ -22,41 +22,26 @@ Route::get('/ping', function () {
 
 /*
 |--------------------------------------------------------------------------
-| API ESPAY (TOP-UP SALDO) — migrasi dari Midtrans 2026-10-19
+| API TOP-UP SALDO — FLIP for Business (Redirection v3)
 |--------------------------------------------------------------------------
+| Espay & iPaymu dicabut permanen 2026-10-26; Flip jadi satu-satunya
+| gateway online. Metode lain: pending_manual (transfer + persetujuan admin).
 */
 
-// 1. Endpoint yang ditembak sama HP Android buat minta pembayaran (Embed Kit).
+// 1. Endpoint yang ditembak sama HP Android buat minta pembayaran (URL checkout Flip).
 //    SEC (HIGH-1): wajib login via Sanctum token (perangkat orang tua)
 //    + throttle 10x/menit supaya gak bisa di-spam.
 Route::post('/topup/request', [TopupApiController::class, 'requestTopup'])
     ->middleware(['auth:sanctum', 'throttle:10,1']);
 
-// 2a. Endpoint INQUIRY yang ditembak diam-diam oleh server Espay saat pelanggan
-//     membuka halaman pembayaran. SEC (MEDIUM-1): TANPA auth (dipanggil server
-//     Espay), throttle 60x/menit; validasi signature ketat fail-closed.
-Route::post('/topup/espay/inquiry', [TopupApiController::class, 'inquiry'])
-    ->middleware('throttle:60,1');
-
-// 2b. Endpoint PAYMENT REPORT (Payment Notification) yang ditembak diam-diam
-//     oleh server Espay setelah pelanggan bayar. TANPA auth; validasi
-//     signature+amount+idempotent ketat di EspayTopupService (fail-closed).
-Route::post('/topup/espay/notification', [TopupApiController::class, 'notification'])
+// 2. CALLBACK / WEBHOOK Flip. TANPA auth (dipanggil server Flip).
+//    URL ini yang didaftarkan ke PIC Flip: /api/topup/flip/notification
+//    Validasi token + company_id + reference_id + bill_link_id + nominal,
+//    lalu RE-VERIFIKASI ke GET /v3/pwf/{bill_id}/payment sebelum kredit.
+Route::post('/topup/flip/notification', [TopupApiController::class, 'flipNotification'])
     ->middleware('throttle:60,1');
 
 // 3. SEC (MEDIUM-2): cek status topup dilindungi Sanctum + throttle supaya
 //    nominal & status transaksi tidak bisa diintip siapa pun (enum order_id).
 Route::get('/topup/status/{order_id}', [TopupApiController::class, 'checkStatus'])
     ->middleware(['auth:sanctum', 'throttle:20,1']);
-
-/*
-|--------------------------------------------------------------------------
-| API IPAYMU (TOP-UP SALDO) — gateway ketiga, ditambah 2026-10-19
-|--------------------------------------------------------------------------
-*/
-
-// CALLBACK / WEBHOOK iPaymu. TANPA auth (dipanggil server iPaymu).
-// Validasi signature callback + nominal + RE-VERIFIKASI /transaction
-// dilakukan di IpaymuTopupService (fail-closed, idempotent).
-Route::post('/topup/ipaymu/notification', [TopupApiController::class, 'ipaymuNotification'])
-    ->middleware('throttle:60,1');

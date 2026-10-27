@@ -15,35 +15,39 @@
 
 return [
 
-    // Payment gateway ESPAY (top-up online) — migrasi dari Midtrans 2026-10-19.
-    // SEC: api_key & password rahasia, hanya di server. Semua validasi fail-closed:
-    // bila api_key/comm_code kosong, pembayaran online dinonaktifkan & callback ditolak.
-    'espay' => [
-        'comm_code' => env('ESPAY_COMM_CODE'),
-        'api_key' => env('ESPAY_API_KEY'),
-        // TEMUAN LIVE 2026-10-19: Espay memakai DUA kredensial berbeda.
-        //  - api_key       (32 char) → Embed Kit iframe (SHA1 paymentId+'590'+key).
-        //  - signature_key (16 char) → signature REST API (##KEY##rq##order##MODE##).
-        // Memakai api_key untuk REST API menghasilkan "IRF Signature Error"
-        // pada SEMUA request, termasuk Check Payment Status.
-        'signature_key' => env('ESPAY_SIGNATURE_KEY'),
-        'password' => env('ESPAY_PASSWORD'),
-        'is_production' => env('ESPAY_IS_PRODUCTION', false),
-        'api_url' => env('ESPAY_API_URL', 'https://sandbox-api.espay.id'),
-        'kit_url' => env('ESPAY_KIT_URL', 'https://sandbox-kit.espay.id'),
-    ],
-
-    // Payment gateway iPayMu (top-up online, gateway kedua) — ditambah 2026-10-19.
-    // Mode sandbox dulu; production tinggal swap VA + API key (signature spec sama).
-    // SEC: sama dengan espay — bila VA/API key kosong, pembayaran online dinonaktifkan.
-    'ipaymu' => [
-        'va' => env('IPAYMU_VA'),
-        'api_key' => env('IPAYMU_API_KEY'),
-        'is_production' => env('IPAYMU_IS_PRODUCTION', false),
-        'api_url' => env('IPAYMU_API_URL', 'https://sandbox.ipaymu.com/api/v2'),
-        'callback_url' => env('IPAYMU_CALLBACK_URL'),
-        'return_url' => env('IPAYMU_RETURN_URL'),
-        'cancel_url' => env('IPAYMU_CANCEL_URL'),
+    // Payment gateway FLIP for Business (Accept Payment — Redirection v3).
+    // Menggantikan Espay & iPaymu secara PERMANEN (keputusan 2026-10-26).
+    //
+    // SEC (fail-closed): bila secret_key ATAU validation_token kosong, pembayaran
+    // online dinonaktifkan dan SEMUA callback ditolak — tidak ada kredit saldo.
+    //
+    // Catatan implementasi:
+    //  - Auth API  : header `Authorization: Basic base64(secret_key . ':')`
+    //                (dasar, BUKAN signature — tidak ada HMAC di Flip).
+    //  - Callback  : Flip TIDAK menandatangani body. Satu-satunya bukti adalah
+    //                `validation_token` statis di header yang dibandingkan
+    //                hash_equals, LALU nominal & status DI-RE-VERIFIKASI ke API
+    //                Flip (GET /v3/pwf/{bill_id}/payment) sebelum saldo dikredit.
+    //  - ID        : link_id/bill_link_id akan jadi 19 digit (per 10 Apr 2026) →
+    //                SELALU diperlakukan sebagai string, disimpan di VARCHAR.
+    'flip' => [
+        'secret_key' => env('FLIP_SECRET_KEY'),
+        'validation_token' => env('FLIP_VALIDATION_TOKEN'),
+        // Staging Flip memakai domain berbeda dari production; URL-nya diberikan
+        // oleh PIC Flip (tidak dipublikasikan di dokumentasi).
+        'base_url' => env('FLIP_BASE_URL', 'https://bigflip.id/big_api'),
+        'is_staging' => env('FLIP_IS_STAGING', true),
+        // Company ID merchant (Dashboard Flip → Manage API). Dipakai untuk
+        // memvalidasi `company_id` pada callback. Bila KOSONG, pemeriksaan itu
+        // tidak dapat dijalankan — dan itu dicatat di log, bukan dilewati diam-diam.
+        // Tidak diisi = integrasi tetap jalan (callback v3 tidak selalu
+        // mengirim company_id), namun pertahanan lapis pertama jadi nonaktif.
+        'company_id' => env('FLIP_COMPANY_ID'),
+        // URL publik callback (didaftarkan ke PIC Flip untuk environment staging).
+        'callback_url' => env('FLIP_CALLBACK_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/api/topup/flip/notification'),
+        'redirect_url' => env('FLIP_REDIRECT_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/parent/topup/riwayat'),
+        'title' => env('FLIP_TITLE', 'Top Up Saldo Kantin Kaffah'),
+        'sender_name' => env('FLIP_SENDER_NAME', 'Kantin Kaffah Islamic School'),
     ],
 
     // reCAPTCHA login

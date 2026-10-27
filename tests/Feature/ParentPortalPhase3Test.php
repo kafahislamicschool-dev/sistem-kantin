@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  *  - OWNERSHIP: ortu tidak bisa lihat data anak orang lain (403).
  *  - Saldo read-only (tidak ada endpoint yang mengubah saldo dari portal).
  *  - Struk/rincian transaksi: hanya transaksi milik anak ortu.
- *  - Topup: pending flow (saldo TIDAK berubah) + fail-closed Espay.
+ *  - Topup: pending flow (saldo TIDAK berubah) + fail-closed Flip.
  *  - Profile: ganti email butuh password, ganti password butuh password lama.
  *  - Multi-anak: klaim anak lain dari dashboard.
  */
@@ -272,9 +272,9 @@ test('ajukan topup manual membuat record pending tanpa mengubah saldo', function
     expect((float) $anak->fresh()->wallet_balance)->toBe(10000.0);
 });
 
-test('topup espay fail-closed saat kredensial kosong', function () {
-    config()->set('kantin.espay.comm_code', null);
-    config()->set('kantin.espay.api_key', null);
+test('topup flip fail-closed saat kredensial kosong', function () {
+    config()->set('kantin.flip.secret_key', null);
+    config()->set('kantin.flip.validation_token', null);
 
     $ortu = ortuF3();
     $anak = siswaF3($ortu);
@@ -282,7 +282,7 @@ test('topup espay fail-closed saat kredensial kosong', function () {
     $this->actingAs($ortu)
         ->post(route('parent.topup.submit', $anak), [
             'amount' => 50000,
-            'method' => 'espay',
+            'method' => 'flip',
         ])
         ->assertSessionHas('error');
 

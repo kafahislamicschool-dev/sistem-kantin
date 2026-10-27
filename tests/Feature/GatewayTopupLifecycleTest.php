@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 /**
- * Siklus hidup tagihan topup GATEWAY (Espay & iPaymu).
+ * Siklus hidup tagihan topup GATEWAY (Flip).
  *
  * Aturan bisnis yang dikunci di sini:
  *  - Saldo gateway masuk OTOMATIS lewat callback, bukan tombol admin.
@@ -78,11 +78,11 @@ class GatewayTopupLifecycleTest extends TestCase
     // Admin tidak boleh menyetujui tagihan gateway
     // ------------------------------------------------------------------
 
-    public function test_admin_tidak_bisa_menyetujui_topup_espay_yang_belum_dibayar(): void
+    public function test_admin_tidak_bisa_menyetujui_topup_flip_yang_belum_dibayar(): void
     {
         $admin = $this->admin();
         $student = $this->siswa();
-        $topup = $this->topup($student, 'espay');
+        $topup = $this->topup($student, 'flip');
 
         $this->actingAs($admin)
             ->post(route('topups.approve', $topup))
@@ -93,11 +93,11 @@ class GatewayTopupLifecycleTest extends TestCase
         $this->assertSame(0.0, (float) $student->fresh()->wallet_balance);
     }
 
-    public function test_admin_tidak_bisa_menolak_topup_ipaymu(): void
+    public function test_admin_tidak_bisa_menolak_topup_flip(): void
     {
         $admin = $this->admin();
         $student = $this->siswa();
-        $topup = $this->topup($student, 'ipaymu');
+        $topup = $this->topup($student, 'flip');
 
         $this->actingAs($admin)
             ->post(route('topups.reject', $topup))
@@ -111,7 +111,7 @@ class GatewayTopupLifecycleTest extends TestCase
     {
         $admin = $this->admin();
         $student = $this->siswa();
-        $topup = $this->topup($student, 'espay');
+        $topup = $this->topup($student, 'flip');
 
         $this->actingAs($admin)
             ->postJson(route('topups.approve', $topup))
@@ -160,13 +160,13 @@ class GatewayTopupLifecycleTest extends TestCase
         $student = $this->siswa();
 
         $manual = $this->topup($student, 'pending_manual');
-        $espay = $this->topup($student, 'espay');
+        $gateway = $this->topup($student, 'flip');
 
         $this->assertTrue($manual->awaitingAdmin());
         $this->assertFalse($manual->awaitingPayment());
 
-        $this->assertFalse($espay->awaitingAdmin());
-        $this->assertTrue($espay->awaitingPayment());
+        $this->assertFalse($gateway->awaitingAdmin());
+        $this->assertTrue($gateway->awaitingPayment());
     }
 
     public function test_halaman_admin_membedakan_menunggu_admin_dan_menunggu_bayar(): void
@@ -174,7 +174,7 @@ class GatewayTopupLifecycleTest extends TestCase
         $admin = $this->admin();
         $student = $this->siswa();
         $this->topup($student, 'pending_manual');
-        $this->topup($student, 'espay');
+        $this->topup($student, 'flip');
 
         $this->actingAs($admin)
             ->get(route('topups.index'))
@@ -190,7 +190,7 @@ class GatewayTopupLifecycleTest extends TestCase
     public function test_command_menutup_tagihan_gateway_yang_kedaluwarsa(): void
     {
         $student = $this->siswa();
-        $lama = $this->topup($student, 'espay', Topup::STATUS_PENDING, now()->subHours(30)->toDateTimeString());
+        $lama = $this->topup($student, 'flip', Topup::STATUS_PENDING, now()->subHours(30)->toDateTimeString());
 
         Artisan::call('kantin:expire-gateway-topups');
 
@@ -202,7 +202,7 @@ class GatewayTopupLifecycleTest extends TestCase
     public function test_command_tidak_menyentuh_tagihan_yang_masih_baru(): void
     {
         $student = $this->siswa();
-        $baru = $this->topup($student, 'ipaymu', Topup::STATUS_PENDING, now()->subHours(2)->toDateTimeString());
+        $baru = $this->topup($student, 'flip', Topup::STATUS_PENDING, now()->subHours(2)->toDateTimeString());
 
         Artisan::call('kantin:expire-gateway-topups');
 
@@ -223,7 +223,7 @@ class GatewayTopupLifecycleTest extends TestCase
     public function test_command_tidak_menyentuh_topup_yang_sudah_success(): void
     {
         $student = $this->siswa();
-        $sukses = $this->topup($student, 'espay', Topup::STATUS_SUCCESS, now()->subDays(10)->toDateTimeString());
+        $sukses = $this->topup($student, 'flip', Topup::STATUS_SUCCESS, now()->subDays(10)->toDateTimeString());
 
         Artisan::call('kantin:expire-gateway-topups');
 
@@ -233,7 +233,7 @@ class GatewayTopupLifecycleTest extends TestCase
     public function test_expiry_tercatat_di_tracking_log(): void
     {
         $student = $this->siswa();
-        $lama = $this->topup($student, 'espay', Topup::STATUS_PENDING, now()->subHours(30)->toDateTimeString());
+        $lama = $this->topup($student, 'flip', Topup::STATUS_PENDING, now()->subHours(30)->toDateTimeString());
 
         Artisan::call('kantin:expire-gateway-topups');
 
@@ -247,7 +247,7 @@ class GatewayTopupLifecycleTest extends TestCase
     public function test_dry_run_tidak_mengubah_data(): void
     {
         $student = $this->siswa();
-        $lama = $this->topup($student, 'espay', Topup::STATUS_PENDING, now()->subHours(30)->toDateTimeString());
+        $lama = $this->topup($student, 'flip', Topup::STATUS_PENDING, now()->subHours(30)->toDateTimeString());
 
         Artisan::call('kantin:expire-gateway-topups', ['--dry-run' => true]);
 
@@ -283,12 +283,12 @@ class GatewayTopupLifecycleTest extends TestCase
         $student = $this->siswa();
 
         for ($i = 0; $i < 5; $i++) {
-            $this->topup($student, 'espay');
+            $this->topup($student, 'flip');
         }
 
         // Gateway tidak punya batas 2x/24 jam: semua baris tetap pending,
         // tidak ada yang ditolak oleh aturan manual.
-        $this->assertSame(5, Topup::where('payment_method', 'espay')
+        $this->assertSame(5, Topup::where('payment_method', 'flip')
             ->where('status', Topup::STATUS_PENDING)->count());
     }
 }

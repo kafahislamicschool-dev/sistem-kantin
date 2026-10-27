@@ -12,10 +12,10 @@ use Illuminate\Support\Facades\DB;
  *
  * PENTING — kenapa command ini TIDAK menembak API gateway:
  *
- * Dokumentasi Espay secara eksplisit melarang retry checkstatus berulang untuk
- * order yang belum pernah dibuka di iframe ("0003 selamanya, itu jawaban yang
- * benar"). Polling semua baris pending ke API gateway akan menjadi tepat
- * "retry in a loop" yang dilarang itu, dan bisa memicu rate-limit merchant.
+ * Menutup tagihan adalah keputusan LOKAL: tidak ada uang yang perlu
+ * dikonfirmasi, dan setiap tagihan punya expired_date sendiri di sisi Flip.
+ * Polling semua baris pending ke API gateway hanya menambah rate-limit dan
+ * tidak mengubah apa pun — status akhir tetap ditentukan callback terverifikasi.
  *
  * Yang dilakukan command ini murni lokal dan aman:
  *   status 'pending' → 'expired'

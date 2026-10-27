@@ -5,32 +5,34 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\Topup;
-use App\Services\EspayTopupService;
-use App\Services\IpaymuTopupService;
+use App\Services\FlipTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 /**
- * API Topup Online — ESPAY Payment Gateway (migrasi dari Midtrans, 2026-10-19).
+ * API Topup Online — Flip for Business (Accept Payment Redirection v3).
+ *
+ * Menggantikan Espay & iPaymu secara permanen (2026-10-26). Endpoint gateway
+ * lama (espay/inquiry, espay/notification, ipaymu/notification) sudah dicabut:
+ * membiarkannya hidup berarti menyimpan jalur kredit saldo yang tidak lagi
+ * dipakai dan tidak lagi diuji.
  *
  * SEC notes dipertahankan dari audit Tio 2026-10-17:
  *  - HIGH-1: requestTopup wajib auth:sanctum + throttle (routes/api.php).
  *  - Ownership wajib: token hanya boleh topup anak sendiri / dirinya.
  *  - order_id acak (anti enumerasi), bukan timestamp.
- *  - Webhook TANPA auth (dipanggil server ESPAY), validasi ketat fail-closed.
+ *  - Webhook TANPA auth (dipanggil server Flip), validasi ketat fail-closed.
  *  - MEDIUM-2: checkStatus dilindungi Sanctum + ownership check.
  */
 class TopupApiController extends Controller
 {
     public function __construct(
-        private EspayTopupService $espay,
-        private IpaymuTopupService $ipaymu
+        private FlipTopupService $flip
     ) {
     }
 
     // 1. Generate pembayaran (dipanggil aplikasi Android saat ortu klik Top Up).
-    //    Return paymentId + konfigurasi Embed Kit untuk halaman pembayaran.
+    //    Return order_id + URL checkout Flip.
     public function requestTopup(Request $request)
     {
         $request->validate([
@@ -55,7 +57,7 @@ class TopupApiController extends Controller
         }
 
         // FAIL-CLOSED: payment gateway belum dikonfigurasi → jangan buat trx.
-        if (! $this->espay->available()) {
+        if (! $this->flip->available()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pembayaran online belum tersedia. Silakan gunakan topup manual.'
@@ -64,7 +66,6 @@ class TopupApiController extends Controller
 
         // SEC (Tio): order_id memakai random token, bukan timestamp yang bisa
         // ditebak (order enumeration).
-        // order_id wajib <= 20 karakter (batas ESPAY paymentId/order_id).
         $orderId = Topup::generateOrderId($student->id);
 
         $topup = new Topup();
@@ -72,68 +73,90 @@ class TopupApiController extends Controller
         $topup->student_id = $student->id;
         $topup->parent_id = $user->id;
         $topup->amount = (float) $request->amount;
-        $topup->payment_method = 'espay';
+        $topup->payment_method = FlipTopupService::METHOD;
         $topup->status = Topup::STATUS_PENDING;
         $topup->save();
 
-        Log::info('Espay topup dibuat.', ['order_id' => $orderId, 'student_id' => $student->id]);
+        $payment = $this->flip->createPayment($topup);
+
+        if ($payment === null) {
+            // Jangan tinggalkan baris pending tanpa tautan bayar.
+            $topup->delete();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal membuat pembayaran. Silakan coba lagi atau gunakan topup manual.'
+            ], 502);
+        }
+
+        $topup->payment_url = $payment['url'];
+        $topup->gateway_session_id = $payment['session_id'] ?? null;
+        $topup->save();
+
+        Log::info('Flip topup dibuat.', ['order_id' => $orderId, 'student_id' => $student->id]);
 
         return response()->json([
             'status' => 'success',
             'data' => [
                 'order_id' => $orderId,
                 'amount' => (float) $topup->amount,
-                'payment' => $this->espay->embedKitData($topup),
+                'payment_url' => $payment['url'],
             ],
         ]);
     }
 
-    // 2a. INQUIRY — ditembak server ESPAY saat pelanggan membuka halaman bayar.
-    //     SEC (MEDIUM-1): TANPA auth (dipanggil server ESPAY), throttle 60x/menit,
-    //     validasi signature ketat fail-closed di service.
-    public function inquiry(Request $request)
+    // 2. CALLBACK Flip — ditembak server Flip setelah pelanggan membayar.
+    //    TANPA auth. Body form-urlencoded berisi `data` (JSON string) + `token`.
+    //    Seluruh validasi (token, reference_id, bill_link_id, nominal,
+    //    re-verifikasi ke API Flip, idempotent) ada di FlipTopupService.
+    public function flipNotification(Request $request)
     {
-        $result = $this->espay->handleInquiry($request->post());
+        $payload = $this->flipPayload($request);
 
-        // Docs ESPAY: sukses = error_code "0000". Terima juga "0" demi
-        // kompatibilitas instalasi lama, tapi jangan pernah kirim yang lain.
-        $success = in_array((string) ($result['error_code'] ?? '1'), ['0000', '0'], true);
-
-        return response()->json($result, $success ? 200 : 400);
-    }
-
-    // 2b. PAYMENT REPORT / Payment Notification — ditembak server ESPAY setelah
-    //     pelanggan membayar. TANPA auth; validasi signature+amount+idempotent
-    //     di service (kredit saldo atomic & anti double-credit).
-    public function notification(Request $request)
-    {
-        $result = $this->espay->handlePaymentNotification($request->post());
-
-        $success = ($result['error_code'] ?? '0001') === '0000';
-
-        return response()->json($result, $success ? 200 : 400);
-    }
-
-    // 2c. CALLBACK iPaymu — ditembak server iPaymu setelah pelanggan membayar.
-    //     TANPA auth. Body bisa form-urlencoded atau JSON (tergantung setting
-    //     dashboard iPaymu), jadi keduanya diambil. Seluruh validasi
-    //     (signature, nominal, re-verify /transaction, idempotent) di service.
-    public function ipaymuNotification(Request $request)
-    {
-        $payload = $request->isJson()
-            ? (array) $request->json()->all()
-            : (array) $request->post();
-
-        // Raw body ikut dikirim: signature callback iPaymu bisa dihitung dari
-        // string body apa adanya (form-urlencoded), bukan hanya dari array hasil
-        // parse. Tanpa ini, verifikasi signature gagal untuk callback asli.
-        [$httpStatus, $body] = $this->ipaymu->handleNotification(
+        [$httpStatus, $body] = $this->flip->handleNotification(
             $payload,
             $request->headers->all(),
             (string) $request->getContent()
         );
 
         return response()->json($body, $httpStatus);
+    }
+
+    /**
+     * Normalisasi body callback Flip menjadi array datar.
+     *
+     * Flip mengirim `application/x-www-form-urlencoded` dengan dua field:
+     *   data  = JSON string berisi detail transaksi
+     *   token = validation token
+     * Sebagian setup mengirim JSON langsung. Keduanya diterima.
+     *
+     * @return array<string,mixed>
+     */
+    private function flipPayload(Request $request): array
+    {
+        $raw = $request->input('data');
+
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $payload = $decoded;
+                // Token bisa ada di body (di luar `data`) — sertakan.
+                if ($request->filled('token')) {
+                    $payload['token'] = (string) $request->input('token');
+                }
+                return $payload;
+            }
+        }
+
+        if (is_array($raw)) {
+            return $raw;
+        }
+
+        if ($request->isJson()) {
+            return (array) $request->json()->all();
+        }
+
+        return (array) $request->post();
     }
 
     // 3. CEK STATUS (dipanggil aplikasi Android untuk verifikasi akhir).

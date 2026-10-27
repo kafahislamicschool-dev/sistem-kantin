@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\Topup;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -15,7 +16,7 @@ use Tests\TestCase;
  * Tiga aturan bisnis yang dikunci di sini:
  *
  *  1. KUNCI PER-METODE — tagihan gateway hanya mengunci DIRINYA SENDIRI.
- *     Tagihan iPaymu menggantung TIDAK boleh memblokir Espay atau Manual.
+ *     Tagihan Flip menggantung TIDAK boleh memblokir topup Manual.
  *     Manual adalah jalur terakhir saat ortu salah input di gateway.
  *
  *  2. BATAS MANUAL — maksimal N (default 3) pengajuan manual per 24 jam.
@@ -28,6 +29,25 @@ use Tests\TestCase;
 class ParentTopupMethodIsolationTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Test TIDAK boleh menyentuh API Flip sungguhan. Kredensial dummy hanya
+        // dipakai agar jalur gateway dianggap tersedia; semua HTTP di-fake.
+        config([
+            'kantin.flip.secret_key' => 'test-secret',
+            'kantin.flip.validation_token' => 'test-token',
+        ]);
+
+        Http::fake([
+            '*/v3/pwf/bill*' => Http::response([
+                'link_id' => '1234567890123456789',
+                'link_url' => 'https://bigflip.id/big_link/1234567890123456789',
+            ], 200),
+        ]);
+    }
 
     private function ortuDenganAnak(): array
     {
@@ -71,10 +91,10 @@ class ParentTopupMethodIsolationTest extends TestCase
     // 1. KUNCI PER-METODE
     // -----------------------------------------------------------------------
 
-    public function test_tagihan_ipaymu_menggantung_tidak_memblokir_topup_manual(): void
+    public function test_tagihan_flip_menggantung_tidak_memblokir_topup_manual(): void
     {
         [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'ipaymu');
+        $this->topup($siswa, $ortu, 'flip');
 
         $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
             'amount' => 50000,
@@ -92,55 +112,38 @@ class ParentTopupMethodIsolationTest extends TestCase
         ]);
     }
 
-    public function test_tagihan_espay_menggantung_tidak_memblokir_topup_manual(): void
-    {
-        [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'espay');
-
-        $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
-            'amount' => 50000,
-            'method' => 'pending_manual',
-        ]);
-
-        $response->assertSessionMissing('error');
-        $this->assertDatabaseHas('topups', [
-            'student_id' => $siswa->id,
-            'payment_method' => 'pending_manual',
-        ]);
-    }
-
     public function test_tagihan_gateway_yang_sama_tetap_dikunci(): void
     {
         [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'ipaymu');
+        $this->topup($siswa, $ortu, 'flip');
 
         $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
             'amount' => 75000,
-            'method' => 'ipaymu',
+            'method' => 'flip',
         ]);
 
         // Gateway yang sama HARUS ditolak (anti dobel-bayar).
         $response->assertRedirect(route('parent.topup.history'));
         $response->assertSessionHas('error');
 
-        // Tidak ada tagihan iPaymu kedua.
+        // Tidak ada tagihan Flip kedua.
         $this->assertSame(1, Topup::where('student_id', $siswa->id)
-            ->where('payment_method', 'ipaymu')
+            ->where('payment_method', 'flip')
             ->count());
     }
 
     public function test_pesan_penolakan_menyebut_metode_alternatif(): void
     {
         [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'ipaymu');
+        $this->topup($siswa, $ortu, 'flip');
 
         $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
             'amount' => 75000,
-            'method' => 'ipaymu',
+            'method' => 'flip',
         ]);
 
         $pesan = (string) session('error');
-        $this->assertStringContainsString('ESPAY', $pesan);
+        // Satu-satunya alternatif sekarang adalah topup manual.
         $this->assertStringContainsString('MANUAL', $pesan);
     }
 
@@ -201,12 +204,12 @@ class ParentTopupMethodIsolationTest extends TestCase
         [$ortuB, $siswaB] = $this->ortuDenganAnak();
 
         // Ortu B punya tagihan iPaymu menggantung.
-        $this->topup($siswaB, $ortuB, 'ipaymu');
+        $this->topup($siswaB, $ortuB, 'flip');
 
         // Ortu A tetap bisa membuat tagihan iPaymu untuk anaknya sendiri.
         $r = $this->actingAs($ortuA)->post(route('parent.topup.submit', $siswaA), [
             'amount' => 50000,
-            'method' => 'ipaymu',
+            'method' => 'flip',
         ]);
 
         $r->assertSessionMissing('error');

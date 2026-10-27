@@ -74,9 +74,9 @@ class ResumePaymentTest extends TestCase
             'student_id' => $student->id,
             'parent_id' => $student->user_id,
             'amount' => 50000,
-            'payment_method' => 'ipaymu',
+            'payment_method' => 'flip',
             'status' => Topup::STATUS_PENDING,
-            'payment_url' => 'https://my.ipaymu.com/payment/ABC123',
+            'payment_url' => 'https://bigflip.id/big_link/1234567890123456789',
         ], $atribut));
 
         if ($createdAt !== null) {
@@ -101,7 +101,7 @@ class ResumePaymentTest extends TestCase
 
         $this->actingAs($this->aturSandi($ortu))
             ->get(route('parent.topup.resume', $topup))
-            ->assertRedirect('https://my.ipaymu.com/payment/ABC123');
+            ->assertRedirect('https://bigflip.id/big_link/1234567890123456789');
     }
 
     public function test_ortu_lain_tidak_bisa_membuka_tagihan_orang(): void
@@ -126,10 +126,10 @@ class ResumePaymentTest extends TestCase
 
         $this->assertFalse($topup->fresh()->canResumePayment());
 
-        // iPaymu dimatikan (kredensial kosong) supaya tes tidak memanggil API
+        // Flip dimatikan (kredensial kosong) supaya tes tidak memanggil API
         // sungguhan; jalur pembangkitan harus gagal dengan pesan yang jelas,
         // BUKAN menyembunyikan tombolnya.
-        config(['kantin.ipaymu.va' => '', 'kantin.ipaymu.api_key' => '']);
+        config(['kantin.flip.secret_key' => '', 'kantin.flip.validation_token' => '']);
 
         $this->actingAs($ortu)
             ->get(route('parent.topup.resume', $topup))
@@ -191,7 +191,7 @@ class ResumePaymentTest extends TestCase
         $this->actingAs($ortu)
             ->post(route('parent.topup.submit', $student), [
                 'amount' => 50000,
-                'method' => 'ipaymu',
+                'method' => 'flip',
             ])
             ->assertRedirect(route('parent.topup.history'))
             ->assertSessionHas('error');

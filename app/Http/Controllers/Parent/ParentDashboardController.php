@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
-use App\Services\IpaymuTopupService;
+use App\Services\FlipTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -122,8 +122,7 @@ class ParentDashboardController extends Controller
 
         return view('parent.topup', [
             'student' => $student,
-            'onlineAvailable' => $this->onlinePaymentAvailable(),
-            'ipaymuAvailable' => app(IpaymuTopupService::class)->available(),
+            'flipAvailable' => app(FlipTopupService::class)->available(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
             // Batas pengajuan manual ditampilkan ke ortu (jangan hardcode di view).
@@ -140,7 +139,7 @@ class ParentDashboardController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
-            'method' => ['required', 'in:pending_manual,espay,ipaymu'],
+            'method' => ['required', 'in:pending_manual,flip'],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
@@ -172,7 +171,7 @@ class ParentDashboardController extends Controller
         // Tujuan asli kunci ini hanya mencegah SATU gateway ditagih dua kali
         // (saldo bisa masuk dua kali untuk satu niat pengisian). Sebelumnya
         // kuncinya berlaku untuk semua metode, sehingga tagihan iPaymu yang
-        // menggantung ikut mengunci Espay DAN topup manual — padahal manual
+        // menggantung ikut mengunci gateway lain DAN topup manual — padahal manual
         // adalah jalur terakhir saat ortu salah input di gateway.
         //
         // Sekarang: gateway hanya mengunci DIRINYA SENDIRI. Manual tidak pernah
@@ -216,19 +215,15 @@ class ParentDashboardController extends Controller
             }
         }
 
-        // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
-        if ($validated['method'] === 'espay' && ! $this->onlinePaymentAvailable()) {
+        // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial Flip kosong.
+        if ($validated['method'] === FlipTopupService::METHOD && ! app(FlipTopupService::class)->available()) {
             return back()->with('error', 'Pembayaran online belum tersedia. Silakan gunakan topup manual (tunai ke kasir) atau hubungi admin.');
-        }
-
-        if ($validated['method'] === 'ipaymu' && ! app(IpaymuTopupService::class)->available()) {
-            return back()->with('error', 'Pembayaran via iPaymu belum tersedia. Silakan gunakan metode lain atau hubungi admin.');
         }
 
         // Buat permintaan topup berstatus pending. Saldo TIDAK bertambah di sini;
         // penambahan saldo hanya dilakukan admin/kasir saat approve (atau callback
-        // Midtrans bila key dikonfigurasi).
-        // order_id wajib <= 20 karakter (batas ESPAY paymentId/order_id).
+        // gateway bila key dikonfigurasi).
+        // order_id wajib <= 20 karakter (aman untuk semua gateway & reference_id Flip).
         $orderId = \App\Models\Topup::generateOrderId((int) $student->id);
 
         $topup = new Topup();
@@ -247,55 +242,23 @@ class ParentDashboardController extends Controller
             return redirect()->route('parent.topup.confirm', $topup);
         }
 
-        // IPAYMU: buat transaksi di iPaymu lalu redirect ke halaman bayar resmi.
+        // FLIP: buat bill link lalu redirect ke Flip Checkout.
         // Bila gagal: hapus baris pending (tanpa jejak saldo) + kembali ke form.
-        if ($validated['method'] === 'ipaymu') {
-            $payment = app(IpaymuTopupService::class)->createPayment($topup);
+        $payment = app(FlipTopupService::class)->createPayment($topup);
 
-            if ($payment === null) {
-                $topup->delete();
+        if ($payment === null) {
+            $topup->delete();
 
-                return back()->with('error', 'Gagal membuat pembayaran iPaymu. Silakan coba lagi atau gunakan metode lain.');
-            }
-
-            // SIMPAN URL-nya. Tanpa ini, ortu yang menekan "kembali" dari
-            // halaman QRIS/VA kehilangan tagihannya untuk selamanya.
-            $topup->payment_url = $payment['url'];
-            $topup->gateway_session_id = $payment['session_id'] ?? null;
-            $topup->save();
-
-            return redirect()->away($payment['url']);
+            return back()->with('error', 'Gagal membuat pembayaran. Silakan coba lagi atau gunakan metode lain.');
         }
 
-        // ESPAY: halaman pembayaran Embed Kit resmi (iframe).
-        // URL iframe dibangun server-side mengikuti algoritma SGOSignature
-        // (docs embedkit): signature = SHA1(paymentId + '590' + key), lalu
-        // parameter key/paymentId/backUrl ditambahkan — persis seperti yang
-        // dilakukan JS kit, tapi tanpa ketergantungan JS eksternal.
-        $kitBase = rtrim((string) config('kantin.espay.kit_url'), '/');
-        $paymentId = $topup->order_id;
-        $key = (string) config('kantin.espay.api_key');
-        $signature = strtoupper(sha1($paymentId . '590' . $key));
-
-        $iframeUrl = $kitBase
-            . '/plugin/merchantkey/'
-            . '?signature=' . urlencode($signature)
-            . '&domain=' . urlencode(request()->getHost())
-            . '&' . http_build_query([
-                'key' => $key,
-                'paymentId' => $paymentId,
-                'backUrl' => route('parent.topup.history'),
-            ]);
-
-        // Simpan URL iframe agar tagihan bisa dibuka ulang dari riwayat.
-        $topup->payment_url = $iframeUrl;
+        // SIMPAN URL-nya. Tanpa ini, ortu yang menekan "kembali" dari halaman
+        // pembayaran kehilangan tagihannya.
+        $topup->payment_url = $payment['url'];
+        $topup->gateway_session_id = $payment['session_id'] ?? null;
         $topup->save();
 
-        return response()->view('parent.espay-redirect', [
-            'iframeUrl' => $iframeUrl,
-            'paymentId' => $paymentId,
-            'backUrl' => route('parent.topup.history'),
-        ]);
+        return redirect()->away($payment['url']);
     }
 
     /**
@@ -332,9 +295,8 @@ class ParentDashboardController extends Controller
         // Tagihan lama (dibuat sebelum kolom payment_url ada) tidak punya
         // tautan tersimpan. Daripada menyuruh ortu menunggu 24 jam lalu
         // membuang tagihannya, kita BANGKITKAN ULANG tautannya:
-        //  - Espay: URL iframe dibangun dari order_id + key, tanpa API call.
-        //  - iPaymu: minta sesi bayar untuk referenceId yang SAMA.
-        // referenceId tetap order_id, jadi callback & anti-replay tetap
+        // Flip: minta bill link baru untuk reference_id yang SAMA (order_id).
+        // reference_id tetap order_id, jadi callback & anti-replay tetap
         // mengenali tagihan ini — saldo tidak bisa masuk dua kali.
         if (! $topup->canResumePayment()) {
             $rebuilt = $this->rebuildPaymentUrl($topup);
@@ -353,15 +315,7 @@ class ParentDashboardController extends Controller
             $topup->refresh();
         }
 
-        // Espay memakai halaman iframe internal, iPaymu redirect keluar.
-        if ($topup->payment_method === 'espay') {
-            return response()->view('parent.espay-redirect', [
-                'iframeUrl' => $topup->payment_url,
-                'paymentId' => $topup->order_id,
-                'backUrl' => route('parent.topup.history'),
-            ]);
-        }
-
+        // Flip selalu redirect keluar ke halaman checkout-nya.
         return redirect()->away($topup->payment_url);
     }
 
@@ -372,36 +326,8 @@ class ParentDashboardController extends Controller
      */
     private function rebuildPaymentUrl(Topup $topup): ?array
     {
-        if ($topup->payment_method === 'espay') {
-            $kitBase = rtrim((string) config('kantin.espay.kit_url'), '/');
-            $key = (string) config('kantin.espay.api_key');
-
-            if ($kitBase === '' || $key === '') {
-                Log::warning('rebuildPaymentUrl: kredensial Espay kosong.', [
-                    'order_id' => $topup->order_id,
-                ]);
-
-                return null;
-            }
-
-            $signature = strtoupper(sha1($topup->order_id . '590' . $key));
-
-            return [
-                'url' => $kitBase
-                    . '/plugin/merchantkey/'
-                    . '?signature=' . urlencode($signature)
-                    . '&domain=' . urlencode(request()->getHost())
-                    . '&' . http_build_query([
-                        'key' => $key,
-                        'paymentId' => $topup->order_id,
-                        'backUrl' => route('parent.topup.history'),
-                    ]),
-                'session_id' => null,
-            ];
-        }
-
-        if ($topup->payment_method === 'ipaymu') {
-            return app(IpaymuTopupService::class)->resumePayment($topup);
+        if ($topup->payment_method === FlipTopupService::METHOD) {
+            return app(FlipTopupService::class)->resumePayment($topup);
         }
 
         return null;
@@ -563,18 +489,14 @@ class ParentDashboardController extends Controller
     }
 
     /**
-     * Pembayaran online tersedia hanya bila kredensial Espay & iPaymu terisi.
+     * Pembayaran online tersedia hanya bila kredensial Flip terisi lengkap.
      *
-     * CATATAN 2026-10-19: Espay memakai DUA key — api_key untuk Embed Kit dan
-     * signature_key untuk REST API. Keduanya wajib ada agar alur bayar tidak
-     * berakhir dengan Check Status gagal (IRF Signature Error).
+     * Flip butuh DUA nilai: secret_key (Basic auth API) dan validation_token
+     * (verifikasi callback). Bila salah satu kosong, alur bayar akan berakhir
+     * dengan tagihan yang tidak pernah bisa dikredit — jadi dinonaktifkan.
      */
     private function onlinePaymentAvailable(): bool
     {
-        $espayReady = ! empty(config('kantin.espay.comm_code'))
-            && ! empty(config('kantin.espay.api_key'))
-            && ! empty(config('kantin.espay.signature_key'));
-
-        return $espayReady;
+        return app(FlipTopupService::class)->available();
     }
 }
