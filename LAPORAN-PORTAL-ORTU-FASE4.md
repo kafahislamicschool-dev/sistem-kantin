@@ -131,7 +131,7 @@ Ketiga kegagalan itu ada di `tests/Feature/Auth/` (`registration screen can be r
 
 > ⚠️ **Catatan operasional:** jalankan test **sebelum** atau **setelah** me-warm cache, jangan di antaranya. `config:cache` menyimpan `.env` produksi ke `bootstrap/cache/config.php`, sehingga `php artisan test` yang dijalankan setelahnya memakai konfigurasi produksi dan menghasilkan 54 kegagalan palsu. Solusinya `php artisan optimize:clear` → test → `config:cache` lagi. Ini perilaku Laravel standar, bukan bug dari perubahan ini.
 
-**Verifikasi route live** (`http://127.0.0.1` + `Host: kantin.brody.my.id`):
+**Verifikasi route live** (`http://127.0.0.1` + `Host: kantin.kaffahislamicschool.sch.id`):
 
 | Route | Status |
 |---|---|

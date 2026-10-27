@@ -1,6 +1,12 @@
 # LAPORAN DEPLOY PRODUKSI — SISTEM KANTIN
 
-**Domain** : https://kantin.brody.my.id
+> **CATATAN RIWAYAT (2026-10-27):** laporan ini mendokumentasikan deploy awal
+> 2026-10-16 saat aplikasi masih memakai domain `kantin.brody.my.id`. Domain itu
+> **sudah dipensiunkan 2026-10-27** (DNS dihapus, NXDOMAIN). Domain aktif sekarang
+> `https://kantin.kaffahislamicschool.sch.id`. Nama domain di bawah sudah disesuaikan;
+> angka/status tetap seperti saat pengujian dilakukan.
+
+**Domain** : https://kantin.kaffahislamicschool.sch.id
 **Tanggal** : 2026-10-16
 **Status** : ✅ LIVE (HTTP origin + HTTPS publik via Cloudflare)
 **Stack** : Laravel 12.70.0 · PHP-FPM 8.4.26 · MariaDB 10.11.19 · Nginx 1.22.1
@@ -42,7 +48,7 @@ Dibuat via socket root (`mysql -uroot`), bersifat idempoten (`CREATE ... IF NOT 
 
 ```
 APP_ENV=production            APP_DEBUG=false
-APP_URL=https://kantin.brody.my.id
+APP_URL=https://kantin.kaffahislamicschool.sch.id
 APP_KEY=base64:...            (di-generate ULANG untuk produksi)
 DB_CONNECTION=mysql           DB_HOST=127.0.0.1
 DB_PORT=3306                  DB_DATABASE=kantin_production
@@ -114,7 +120,7 @@ Sudah diuji: `www-data` **bisa** baca `.env`, **tidak bisa** baca credentials,
 
 Dibuat langsung via Eloquent (bukan seeder) agar role & verifikasi terkontrol:
 
-- Email : `admin@kantin.brody.my.id`
+- Email : `admin@kantin.kaffahislamicschool.sch.id`
 - Password : **acak kuat** (24 char alfanumerik)
 - Role : `admin` · `email_verified_at` : terisi (wajib untuk middleware `verified` di `/dashboard`)
 - ID : 1 · Hash password terverifikasi (`Hash::check` → ok)
@@ -132,7 +138,7 @@ setelah login pertama.
 
 Site baru: `/etc/nginx/sites-available/kantin` → enabled sebagai `sites-enabled/kantin`.
 
-- `listen 80`, `server_name kantin.brody.my.id` (SSL menyusul)
+- `listen 80`, `server_name kantin.kaffahislamicschool.sch.id` (SSL menyusul)
 - `root /var/www/kantin/public`, `index index.php`
 - `php-fpm` via unix socket `/run/php/php8.4-fpm.sock`
 - `location / { try_files $uri $uri/ /index.php?$query_string; }`
@@ -159,13 +165,13 @@ Karena `SESSION_SECURE_COOKIE=true`, browser **tidak akan mengirim cookie** ke `
 - Di blok `location ~ \.php$` ditambah `fastcgi_param HTTPS $kantin_is_https;`
 
 **Hasil sesudah perbaikan:** redirect login menjadi
-`Location: https://kantin.brody.my.id/dashboard` ✅ dan **0 referensi `http://`** di halaman.
+`Location: https://kantin.kaffahislamicschool.sch.id/dashboard` ✅ dan **0 referensi `http://`** di halaman.
 
 ---
 
 ## 8. VERIFIKASI (HASIL STATUS CODE)
 
-### Origin — `curl -H "Host: kantin.brody.my.id" http://127.0.0.1/`
+### Origin — `curl -H "Host: kantin.kaffahislamicschool.sch.id" http://127.0.0.1/`
 | Request | Hasil |
 |---|---|
 | `GET /` | **200** |
@@ -177,7 +183,7 @@ Karena `SESSION_SECURE_COOKIE=true`, browser **tidak akan mengirim cookie** ke `
 | Langkah | Hasil |
 |---|---|
 | `GET /login` → ambil CSRF + session | 200 |
-| `POST /login` (kredensial admin) | **302** → `https://kantin.brody.my.id/dashboard` |
+| `POST /login` (kredensial admin) | **302** → `https://kantin.kaffahislamicschool.sch.id/dashboard` |
 | `GET /dashboard` (dengan session) | **200**, 34 KB, link **Logout** ada ✅ |
 | Semua route admin (`/products`, `/students`, `/suppliers`, `/users`, `/settings`, `/classes`, `/transactions`, `/topups`, `/reports/profit`, `/pos`) | **200** semua ✅ |
 | `POST /login` password salah | **302** → `/login` (rate-limiter terisi di tabel `cache`) ✅ |
@@ -185,8 +191,8 @@ Karena `SESSION_SECURE_COOKIE=true`, browser **tidak akan mengirim cookie** ke `
 ### Publik via Cloudflare (HTTPS)
 | Request | Hasil |
 |---|---|
-| `https://kantin.brody.my.id/` | **200** (via 104.21.43.169) |
-| `https://kantin.brody.my.id/login` | **200** |
+| `https://kantin.kaffahislamicschool.sch.id/` | **200** (via 104.21.43.169) |
+| `https://kantin.kaffahislamicschool.sch.id/login` | **200** |
 | Login penuh via HTTPS publik → `/dashboard` | **200**, session valid, redirect tetap `https://` ✅ |
 
 ### Proteksi file sensitif (semua **404** ✅)
@@ -208,8 +214,8 @@ Saat ini origin **hanya listen `:80`**. HTTPS publik sudah jalan, tetapi bergant
 menyadap jalur itu, data login bisa terbaca.
 
 **Langkah yang disarankan (menyusul):**
-1. Buat **Cloudflare Origin Certificate** (atau Let's Encrypt) untuk `kantin.brody.my.id`.
-2. Simpan di `/etc/nginx/ssl/kantin.brody.my.id.pem` + `.key` (mode 600).
+1. Buat **Cloudflare Origin Certificate** (atau Let's Encrypt) untuk `kantin.kaffahislamicschool.sch.id`.
+2. Simpan di `/etc/nginx/ssl/kantin.kaffahislamicschool.sch.id.pem` + `.key` (mode 600).
 3. Tambahkan blok `server { listen 443 ssl http2; ... }` mengikuti pola
    `/etc/nginx/sites-available/kaffah`, plus redirect 80→301 https.
 4. Ubah Cloudflare SSL mode ke **Full (strict)**.
@@ -225,7 +231,7 @@ menyadap jalur itu, data login bisa terbaca.
 | Aplikasi | Status |
 |---|---|
 | `kaffah` (`/root/kaffah-website`, port 3000) | ✅ jalan, konfigurasi tidak diubah |
-| `brody.my.id` (proxy `127.0.0.1:8090`) | ✅ jalan, tidak diubah |
+| `brody.my.id` (proxy `127.0.0.1:8090`, sentinel) | ⚠️ **DIPENSIUNKAN 2026-10-27** — domain + seluruh vhost-nya dihentikan; sentinel kini internal-only (`127.0.0.1:8090`) |
 | `openclaw` / `crowdsec` (`:8080`) | ✅ jalan, tidak diubah |
 | DB `k@ff4h` | ✅ utuh |
 
