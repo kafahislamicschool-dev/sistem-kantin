@@ -46,25 +46,30 @@ class StudentController extends Controller
     // 3. SIMPAN SISWA BARU
     public function store(Request $request)
     {
+        // Normalisasi tanggal lahir sebelum validasi agar mendukung DD/MM/YYYY, DD-MM-YYYY, atau YYYY-MM-DD
+        if ($request->filled('date_of_birth')) {
+            $request->merge([
+                'date_of_birth' => $this->normalizeDate((string) $request->input('date_of_birth')),
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'date_of_birth' => 'nullable|date|before:today',
+            'date_of_birth' => 'required|date|before:today',
             'nis' => 'nullable|string|unique:students,nis',
             'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id',
-            // FASE 4: nomor HP dipakai Portal Orang Tua (4 digit terakhir).
-            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
+            // Wajib no HP orang tua/siswa untuk akses verifikasi Portal Orang Tua (4 digit terakhir)
+            'phone' => ['required', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
             'class_id' => 'required|exists:classes,id',
             'user_id' => 'nullable|exists:users,id',
             'wallet_balance' => 'nullable|numeric|min:0',
         ], [
+            'date_of_birth.required' => 'Tanggal lahir siswa wajib diisi.',
+            'date_of_birth.date' => 'Format tanggal lahir tidak valid (gunakan format DD/MM/YYYY atau YYYY-MM-DD).',
+            'date_of_birth.before' => 'Tanggal lahir harus sebelum hari ini.',
+            'phone.required' => 'Nomor HP/WhatsApp orang tua wajib diisi untuk verifikasi akun portal.',
             'phone.regex' => 'Nomor HP hanya boleh berisi angka, spasi, +, -, atau tanda kurung.',
         ]);
-
-        // FASE 1: tanggal lahir kosong = null (bukan string kosong) agar
-        // validasi klaim Fase 2 bisa membedakan "belum diisi" vs "salah".
-        if (empty($validated['date_of_birth'])) {
-            $validated['date_of_birth'] = null;
-        }
 
         // FASE 4: normalisasi nomor HP ke digit saja (08xxxxxxxxxx) agar
         // 4 digit terakhir konsisten saat orang tua memasukkan kode.
@@ -117,21 +122,29 @@ class StudentController extends Controller
     // 5. UPDATE DATA SISWA
     public function update(Request $request, Student $student)
     {
+        // Normalisasi tanggal lahir sebelum validasi agar mendukung DD/MM/YYYY, DD-MM-YYYY, atau YYYY-MM-DD
+        if ($request->filled('date_of_birth')) {
+            $request->merge([
+                'date_of_birth' => $this->normalizeDate((string) $request->input('date_of_birth')),
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'date_of_birth' => 'nullable|date|before:today',
+            'date_of_birth' => 'required|date|before:today',
             'nis' => 'nullable|string|unique:students,nis,' . $student->id,
             'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id,' . $student->id,
-            // FASE 4: nomor HP dipakai Portal Orang Tua (4 digit terakhir).
-            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
+            // Wajib no HP orang tua/siswa untuk akses verifikasi Portal Orang Tua (4 digit terakhir)
+            'phone' => ['required', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
             'class_id' => 'required|exists:classes,id',
             'user_id' => 'nullable|exists:users,id',
+        ], [
+            'date_of_birth.required' => 'Tanggal lahir siswa wajib diisi.',
+            'date_of_birth.date' => 'Format tanggal lahir tidak valid (gunakan format DD/MM/YYYY atau YYYY-MM-DD).',
+            'date_of_birth.before' => 'Tanggal lahir harus sebelum hari ini.',
+            'phone.required' => 'Nomor HP/WhatsApp orang tua wajib diisi untuk verifikasi akun portal.',
+            'phone.regex' => 'Nomor HP hanya boleh berisi angka, spasi, +, -, atau tanda kurung.',
         ]);
-
-        // FASE 1: tanggal lahir kosong = null (bukan string kosong).
-        if (empty($validated['date_of_birth'])) {
-            $validated['date_of_birth'] = null;
-        }
 
         // FASE 4: normalisasi nomor HP ke digit saja.
         $validated['phone'] = $this->normalizePhone($validated['phone'] ?? null);
@@ -236,5 +249,29 @@ class StudentController extends Controller
         }
 
         return $digits;
+    }
+
+    /**
+     * Normalisasi input tanggal (DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD) ke Y-m-d standar.
+     */
+    private function normalizeDate(?string $value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y'] as $format) {
+            $dt = \DateTimeImmutable::createFromFormat('!' . $format, $value);
+            if ($dt && $dt->format($format) === $value) {
+                return $dt->format('Y-m-d');
+            }
+        }
+
+        try {
+            return (new \DateTimeImmutable($value))->format('Y-m-d');
+        } catch (\Throwable $e) {
+            return $value;
+        }
     }
 }

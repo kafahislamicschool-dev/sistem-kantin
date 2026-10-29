@@ -81,6 +81,7 @@ test('admin dapat menyimpan siswa baru dengan tanggal lahir', function () {
         'name' => 'Siswa Baru',
         'nis' => 'CRUD-001',
         'date_of_birth' => '2016-01-20',
+        'phone' => '081234567890',
         'class_id' => $kelas->id,
     ]);
 
@@ -89,6 +90,7 @@ test('admin dapat menyimpan siswa baru dengan tanggal lahir', function () {
     $siswa = Student::where('nis', 'CRUD-001')->first();
     expect($siswa)->not->toBeNull();
     expect($siswa->date_of_birth->format('Y-m-d'))->toBe('2016-01-20');
+    expect($siswa->phone)->toBe('081234567890');
 });
 
 test('admin dapat memperbarui tanggal lahir siswa', function () {
@@ -100,12 +102,14 @@ test('admin dapat memperbarui tanggal lahir siswa', function () {
         'name' => 'Siswa Update',
         'nis' => 'CRUD-002',
         'date_of_birth' => '2015-01-01',
+        'phone' => '081234567890',
     ]);
 
     $this->actingAs($admin)->put("/students/{$siswa->id}", [
         'name' => 'Siswa Update',
         'nis' => 'CRUD-002',
         'date_of_birth' => '2015-05-05',
+        'phone' => '081234567890',
         'class_id' => $kelas->id,
     ])->assertRedirect(route('students.index'));
 

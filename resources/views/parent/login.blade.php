@@ -41,11 +41,12 @@
 
         {{-- 2) Tanggal Lahir --}}
         <div>
-            <label for="date_of_birth" class="block text-sm font-bold text-gray-700 mb-1">Tanggal Lahir Anak</label>
+            <label for="date_of_birth" class="block text-sm font-bold text-gray-700 mb-1">
+                Tanggal Lahir Anak <span class="text-rose-500">*</span>
+            </label>
             <input id="date_of_birth" name="date_of_birth" type="date" required
                    value="{{ old('date_of_birth') }}" max="{{ now()->toDateString() }}"
-                   class="w-full tap px-4 py-3 rounded-2xl border-2 @error('date_of_birth') border-rose-400 @else border-gray-200 @enderror focus:border-[#1A9BD5] focus:ring-0 text-base font-semibold"
-                   placeholder="hh/bb/tttt">
+                   class="w-full tap px-4 py-3 rounded-2xl border-2 @error('date_of_birth') border-rose-400 @else border-gray-200 @enderror focus:border-[#1A9BD5] focus:ring-0 text-base font-semibold">
             @error('date_of_birth') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
         </div>
 
@@ -57,6 +58,7 @@
             <input id="phone_last4" name="phone_last4" type="text" inputmode="numeric" pattern="[0-9]{4}"
                    maxlength="4" autocomplete="off" required
                    value="{{ old('phone_last4') }}"
+                   oninput="this.value = this.value.replace(/\D/g, '').slice(0, 4)"
                    class="w-full tap px-4 py-3 rounded-2xl border-2 text-center text-2xl font-black tracking-[0.6em] @error('phone_last4') border-rose-400 @else border-gray-200 @enderror focus:border-[#1A9BD5] focus:ring-0"
                    placeholder="••••">
             <p class="mt-1 text-xs text-gray-400">Empat angka terakhir nomor HP yang didaftarkan ke sekolah.</p>

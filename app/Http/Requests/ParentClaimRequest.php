@@ -93,9 +93,18 @@ class ParentClaimRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        // Normalisasi ringan: NIS di-trim, nomor HP hanya digit.
+        $dob = $this->input('date_of_birth');
+        if (is_string($dob) && trim($dob) !== '') {
+            $normalizedDob = $this->normalizeDate($dob);
+            if ($normalizedDob !== null) {
+                $dob = $normalizedDob;
+            }
+        }
+
+        // Normalisasi ringan: NIS di-trim, nomor HP hanya digit, tanggal lahir ke Y-m-d jika valid formatnya.
         $this->merge([
             'nis' => is_string($this->input('nis')) ? trim($this->input('nis')) : $this->input('nis'),
+            'date_of_birth' => $dob,
             'phone_last4' => is_string($this->input('phone_last4'))
                 ? preg_replace('/\D+/', '', $this->input('phone_last4'))
                 : $this->input('phone_last4'),
@@ -106,8 +115,7 @@ class ParentClaimRequest extends FormRequest
     {
         if ($this->isMethod('post')) {
             $this->ensureIsNotRateLimited();
-            RateLimiter::hit($this->throttleKeyForIp());
-            RateLimiter::hit($this->throttleKeyForNis());
+            $this->hitThrottleKeys();
 
             $this->recordFailure('invalid_input');
         }
@@ -214,7 +222,7 @@ class ParentClaimRequest extends FormRequest
      */
     public function ensureIsNotRateLimited(): void
     {
-        $maxAttempts = (int) config('kantin.parent_portal.claim_max_attempts', 5);
+        $maxAttempts = (int) config('kantin.parent_portal.claim_max_attempts', 10);
 
         foreach ([$this->throttleKeyForIp(), $this->throttleKeyForNis()] as $key) {
             if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
@@ -238,10 +246,21 @@ class ParentClaimRequest extends FormRequest
     // Helpers
     // ------------------------------------------------------------------
 
-    /** Pesan gagal SERAGAM: tidak membocorkan data mana yang salah. */
+    /** Pesan gagal SERAGAM: tidak membocorkan data mana yang salah, menyertakan sisa kesempatan. */
     private function genericMessage(): string
     {
-        return 'Data tidak cocok. Periksa kembali NIS, tanggal lahir, dan 4 digit terakhir nomor HP anak Anda.';
+        $maxAttempts = (int) config('kantin.parent_portal.claim_max_attempts', 10);
+        $retriesLeftIp = RateLimiter::retriesLeft($this->throttleKeyForIp(), $maxAttempts);
+        $retriesLeftNis = RateLimiter::retriesLeft($this->throttleKeyForNis(), $maxAttempts);
+        $retriesLeft = min($retriesLeftIp, $retriesLeftNis);
+
+        $base = 'Data tidak cocok. Periksa kembali NIS, tanggal lahir, dan 4 digit terakhir nomor HP anak Anda.';
+
+        if ($retriesLeft > 0) {
+            return "{$base} (Sisa kesempatan login: {$retriesLeft}x lagi sebelum akun dikunci sementara).";
+        }
+
+        return $base;
     }
 
     /** Catat kegagalan + hitung percobaan gagal pada kedua kunci. */

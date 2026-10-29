@@ -21,8 +21,9 @@
         
         <div class="w-full lg:w-2/3 xl:w-3/4 flex flex-col h-full relative z-10">
             
-            <div class="px-4 sm:px-6 py-4 sm:py-5 bg-white border-b border-gray-200 flex justify-between items-center shadow-sm">
-                <div class="flex items-center gap-3">
+            <div class="px-4 sm:px-6 py-4 sm:py-5 bg-white border-b border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm">
+                {{-- Kiri: Judul Menu Kantin & Status Scanner --}}
+                <div class="flex items-center gap-3 shrink-0">
                     <div class="p-2 sm:p-2.5 bg-[#1A9BD5] rounded-xl text-white shadow-md">
                         <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
                     </div>
@@ -31,7 +32,35 @@
                         <p class="text-[10px] sm:text-xs text-gray-500 font-bold uppercase tracking-wider">Mode Scanner: Aktif</p>
                     </div>
                 </div>
-                <div class="flex gap-3">
+
+                {{-- Tengah: Search Inventory (Pencarian Barang) --}}
+                <div class="flex-1 max-w-md mx-auto w-full">
+                    <div class="relative w-full">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </div>
+                        <input type="text"
+                               id="searchInventoryInput"
+                               x-model="searchQuery"
+                               placeholder="Cari barang atau kode SKU..."
+                               autocomplete="off"
+                               class="w-full pl-10 pr-9 py-2 sm:py-2.5 bg-gray-50 hover:bg-gray-100/80 focus:bg-white text-sm font-semibold text-gray-800 rounded-xl border border-gray-200 focus:border-[#1A9BD5] focus:ring-2 focus:ring-[#1A9BD5]/20 transition-all outline-none placeholder-gray-400 shadow-inner">
+                        <button type="button"
+                                x-show="searchQuery.length > 0"
+                                @click="searchQuery = ''"
+                                class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
+                                style="display: none;">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                {{-- Kanan: Badge Status Scanner --}}
+                <div class="flex gap-3 shrink-0 justify-end">
                     <div class="hidden sm:flex items-center gap-2 text-sm font-bold text-[#1A9BD5] bg-blue-50 px-4 py-2 rounded-xl border border-blue-100 shadow-inner">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" /></svg>
                         Scanner Ready
@@ -40,40 +69,56 @@
             </div>
 
             <div class="p-4 sm:p-6 overflow-y-auto pos-scroll flex-1 pb-24 lg:pb-6">
-                <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                    @foreach($products as $product)
-                    <button @click="addToCart({{ $product->id }}, '{{ addslashes($product->name) }}', {{ $product->price_sell }}, '{{ $product->sku ?? '' }}', {{ $product->stock }})" 
-                            class="group rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-left flex flex-col justify-between h-full relative overflow-hidden transition-all duration-300 {{ $product->stock > 0 ? 'bg-white shadow-sm border border-gray-100 hover:shadow-xl hover:border-[#1A9BD5] hover:-translate-y-1' : 'bg-gray-100 border border-gray-200 opacity-60 cursor-not-allowed' }}">
-                        
-                        @if($product->stock > 0)
-                        <div class="absolute top-0 right-0 w-16 h-16 sm:w-24 sm:h-24 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-4 -mt-4 sm:-mr-8 sm:-mt-8 transition-transform duration-500 group-hover:scale-150"></div>
-                        @endif
+                {{-- State ketika pencarian tidak menemukan hasil --}}
+                <div x-show="filteredProducts.length === 0" class="flex flex-col items-center justify-center h-64 text-gray-400 py-12 text-center" style="display: none;">
+                    <div class="p-4 bg-gray-100 rounded-full mb-3 text-gray-400">
+                        <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                    <p class="text-base font-extrabold text-gray-600">Barang Tidak Ditemukan</p>
+                    <p class="text-xs text-gray-400 mt-1 max-w-xs">Tidak ada menu atau SKU yang cocok dengan kata kunci "<span class="font-bold text-[#1A9BD5]" x-text="searchQuery"></span>".</p>
+                    <button type="button" @click="searchQuery = ''" class="mt-4 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-[#1A9BD5] text-xs font-bold rounded-xl transition-colors">
+                        Reset Pencarian
+                    </button>
+                </div>
 
-                        <div class="relative z-10">
-                            <div class="flex justify-between items-start mb-2">
-                                <div class="text-[9px] sm:text-[10px] font-black tracking-widest px-2 py-1 rounded-md {{ $product->stock > 0 ? 'bg-blue-100 text-[#1A9BD5]' : 'bg-red-100 text-red-500' }}">
-                                    STOK: {{ $product->stock }}
+                <div x-show="filteredProducts.length > 0" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                    <template x-for="product in filteredProducts" :key="product.id">
+                        <button @click="addToCart(product.id, product.name, product.price_sell, product.sku || '', product.stock)" 
+                                class="group rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-left flex flex-col justify-between h-full relative overflow-hidden transition-all duration-300"
+                                :class="product.stock > 0 ? 'bg-white shadow-sm border border-gray-100 hover:shadow-xl hover:border-[#1A9BD5] hover:-translate-y-1' : 'bg-gray-100 border border-gray-200 opacity-60 cursor-not-allowed'">
+                            
+                            <template x-if="product.stock > 0">
+                                <div class="absolute top-0 right-0 w-16 h-16 sm:w-24 sm:h-24 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-4 -mt-4 sm:-mr-8 sm:-mt-8 transition-transform duration-500 group-hover:scale-150"></div>
+                            </template>
+
+                            <div class="relative z-10 w-full">
+                                <div class="flex justify-between items-start mb-2">
+                                    <div class="text-[9px] sm:text-[10px] font-black tracking-widest px-2 py-1 rounded-md"
+                                         :class="product.stock > 0 ? 'bg-blue-100 text-[#1A9BD5]' : 'bg-red-100 text-red-500'"
+                                         x-text="'STOK: ' + product.stock">
+                                    </div>
                                 </div>
+                                
+                                <div class="font-extrabold text-gray-800 text-sm sm:text-lg leading-tight mb-1 line-clamp-2" x-text="product.name"></div>
+                                <div class="text-[10px] sm:text-xs font-medium text-gray-400 font-mono" x-text="product.sku || 'No SKU'"></div>
                             </div>
                             
-                            <div class="font-extrabold text-gray-800 text-sm sm:text-lg leading-tight mb-1 line-clamp-2">{{ $product->name }}</div>
-                            <div class="text-[10px] sm:text-xs font-medium text-gray-400 font-mono">{{ $product->sku ?? 'No SKU' }}</div>
-                        </div>
-                        
-                        <div class="flex justify-between items-end mt-3 sm:mt-4 relative z-10 w-full">
-                            <span class="text-[#1A9BD5] font-black text-sm sm:text-xl tracking-tight leading-none">
-                                Rp {{ number_format($product->price_sell, 0, ',', '.') }}
-                            </span>
-                            @if($product->stock > 0)
-                            <div class="bg-gradient-to-br from-[#1A9BD5] to-[#1279a8] text-white w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg transform group-hover:scale-110 group-hover:rotate-12 transition-all duration-300 shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 20 20" fill="currentColor">
-                                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
-                                </svg>
+                            <div class="flex justify-between items-end mt-3 sm:mt-4 relative z-10 w-full">
+                                <span class="text-[#1A9BD5] font-black text-sm sm:text-xl tracking-tight leading-none"
+                                      x-text="'Rp ' + formatRupiah(product.price_sell)">
+                                </span>
+                                <template x-if="product.stock > 0">
+                                    <div class="bg-gradient-to-br from-[#1A9BD5] to-[#1279a8] text-white w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg transform group-hover:scale-110 group-hover:rotate-12 transition-all duration-300 shrink-0">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 20 20" fill="currentColor">
+                                            <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                                        </svg>
+                                    </div>
+                                </template>
                             </div>
-                            @endif
-                        </div>
-                    </button>
-                    @endforeach
+                        </button>
+                    </template>
                 </div>
             </div>
         </div>
@@ -166,9 +211,22 @@
                 cart: [],
                 cardId: '',
                 loading: false,
+                searchQuery: '',
                 productList: @json($products),
                 scannerBuffer: '',
                 lastScanTime: 0,
+
+                get filteredProducts() {
+                    if (!this.searchQuery || this.searchQuery.trim() === '') {
+                        return this.productList;
+                    }
+                    const q = this.searchQuery.toLowerCase().trim();
+                    return this.productList.filter(product => {
+                        const name = (product.name || '').toLowerCase();
+                        const sku = (product.sku || '').toLowerCase();
+                        return name.includes(q) || sku.includes(q);
+                    });
+                },
 
                 get totalAmount() {
                     return this.cart.reduce((total, item) => total + (item.price * item.qty), 0);
@@ -203,7 +261,7 @@
                 },
 
                 handleGlobalKeydown(e) {
-                    if (document.activeElement.id === 'cardInput') return;
+                    if (document.activeElement.id === 'cardInput' || document.activeElement.id === 'searchInventoryInput') return;
                     const currentTime = new Date().getTime();
                     if (currentTime - this.lastScanTime > 100) { this.scannerBuffer = ''; }
                     if (e.key === 'Enter') {

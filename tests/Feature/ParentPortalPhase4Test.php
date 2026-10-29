@@ -36,7 +36,7 @@ beforeEach(function () {
 
     config()->set('kantin.recaptcha.secret_key', null);
     config()->set('kantin.recaptcha.site_key', null);
-    config()->set('kantin.parent_portal.claim_max_attempts', 5);
+    config()->set('kantin.parent_portal.claim_max_attempts', 10);
     config()->set('kantin.parent_portal.claim_lockout_seconds', 900);
     config()->set('kantin.parent_portal.session_minutes', 720);
 });
@@ -198,16 +198,27 @@ test('pesan gagal identik untuk NIS salah, DOB salah, dan HP salah', function ()
 
     $pesan = fn () => session('errors')?->first('nis');
 
+    // Setiap tes dilakukan dengan me-reset rate limiter (IP & NIS) agar komparasi teks berbasis attempt yang sama
+    RateLimiter::clear('parent-claim-ip|127.0.0.1');
+    RateLimiter::clear('parent-claim-nis|999999');
+    RateLimiter::clear('parent-claim-nis|1008');
     masukF4('999999');
     $p1 = $pesan();
 
+    RateLimiter::clear('parent-claim-ip|127.0.0.1');
+    RateLimiter::clear('parent-claim-nis|999999');
+    RateLimiter::clear('parent-claim-nis|1008');
     masukF4('1008', '1999-01-01');
     $p2 = $pesan();
 
+    RateLimiter::clear('parent-claim-ip|127.0.0.1');
+    RateLimiter::clear('parent-claim-nis|999999');
+    RateLimiter::clear('parent-claim-nis|1008');
     masukF4('1008', '2015-05-10', '0000');
     $p3 = $pesan();
 
     expect($p1)->toBe($p2)->and($p2)->toBe($p3)->and($p1)->not->toBeNull();
+    expect($p1)->toContain('Sisa kesempatan login: 9x lagi');
 });
 
 test('siswa nonaktif tidak bisa masuk', function () {
@@ -221,30 +232,30 @@ test('siswa nonaktif tidak bisa masuk', function () {
 // Rate limiter & lockout
 // ---------------------------------------------------------------------------
 
-test('5 percobaan gagal memicu lockout', function () {
+test('10 percobaan gagal memicu lockout', function () {
     siswaF4(['nis' => '1010']);
 
-    for ($i = 0; $i < 5; $i++) {
+    for ($i = 0; $i < 10; $i++) {
         masukF4('1010', '2015-05-10', '0000');
     }
 
-    // Percobaan ke-6 (bahkan dengan data BENAR) tetap ditolak.
+    // Percobaan ke-11 (bahkan dengan data BENAR) tetap ditolak.
     masukF4('1010')->assertSessionHasErrors('nis');
     $this->assertGuest();
 
-    expect(RateLimiter::tooManyAttempts('parent-claim-ip|127.0.0.1', 5))->toBeTrue();
+    expect(RateLimiter::tooManyAttempts('parent-claim-ip|127.0.0.1', 10))->toBeTrue();
 });
 
 test('percobaan tanpa centang reCAPTCHA tetap dihitung ke rate limiter', function () {
     config()->set('kantin.recaptcha.secret_key', 'rahasia-palsu');
     siswaF4(['nis' => '1011']);
 
-    // 5x POST tanpa g-recaptcha-response → gagal validasi, tapi harus dihitung.
-    for ($i = 0; $i < 5; $i++) {
+    // 10x POST tanpa g-recaptcha-response → gagal validasi, tapi harus dihitung.
+    for ($i = 0; $i < 10; $i++) {
         masukF4('1011');
     }
 
-    expect(RateLimiter::tooManyAttempts('parent-claim-ip|127.0.0.1', 5))->toBeTrue();
+    expect(RateLimiter::tooManyAttempts('parent-claim-ip|127.0.0.1', 10))->toBeTrue();
 });
 
 // ---------------------------------------------------------------------------

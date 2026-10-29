@@ -76,7 +76,7 @@ return [
         // Setelah lewat, ortu harus memasukkan ulang NIS + tanggal lahir + 4 digit HP.
         'session_minutes' => (int) env('PARENT_SESSION_MINUTES', 720),
         // Batas percobaan verifikasi (login) yang gagal sebelum lockout.
-        'claim_max_attempts' => (int) env('PARENT_CLAIM_MAX_ATTEMPTS', 5),
+        'claim_max_attempts' => (int) env('PARENT_CLAIM_MAX_ATTEMPTS', 10),
         // Durasi lockout (detik) setelah melewati batas percobaan gagal.
         'claim_lockout_seconds' => (int) env('PARENT_CLAIM_LOCKOUT_SECONDS', 900), // 15 menit
         // Masa berlaku sesi setup pertama kali (menit) — signed link.
