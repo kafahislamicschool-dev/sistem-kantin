@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Parent\ParentBillingController;
 use App\Http\Controllers\Parent\ParentClaimController;
 use App\Http\Controllers\Parent\ParentDashboardController;
 use App\Http\Middleware\IsParent;
@@ -56,6 +57,14 @@ Route::prefix('parent')->name('parent.')->group(function () {
         // Struk / riwayat jajan (read-only)
         Route::get('anak/{student}/transaksi', [ParentDashboardController::class, 'transactions'])->name('transactions');
         Route::get('anak/{student}/transaksi/{transaction}', [ParentDashboardController::class, 'transactionDetail'])->name('transaction.detail');
+
+        // TAGIHAN SEKOLAH (katering & antar jemput) — READ-ONLY dari koperasi.
+        // Ortu bisa melihat, tidak bisa mengubah. Pembayaran dicatat admin.
+        Route::get('anak/{student}/tagihan', [ParentBillingController::class, 'index'])->name('billing');
+        Route::get('anak/{student}/tagihan/{invoice}', [ParentBillingController::class, 'show'])
+            ->whereNumber('invoice')
+            ->name('billing.show');
+        Route::get('anak/{student}/uang-kembali', [ParentBillingController::class, 'refunds'])->name('refunds');
 
         // Ajukan topup
         Route::get('anak/{student}/topup', [ParentDashboardController::class, 'showTopup'])->name('topup');

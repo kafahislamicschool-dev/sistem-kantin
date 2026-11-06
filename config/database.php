@@ -98,6 +98,28 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        // ============================================================
+        // KOPERASI (READ-ONLY)
+        // Tagihan katering & armada milik aplikasi koperasi. Kantin hanya
+        // BOLEH BACA. User DB `kantin_billing` cuma punya GRANT SELECT pada
+        // 4 tabel tagihan, jadi kesalahan tulis ditolak oleh MariaDB sendiri,
+        // bukan cuma oleh niat baik kode.
+        // ============================================================
+        'koprasi_db' => [
+            'driver' => 'mariadb',
+            'host' => env('KOPRASI_DB_HOST', '127.0.0.1'),
+            'port' => env('KOPRASI_DB_PORT', '3306'),
+            'database' => env('KOPRASI_DB_DATABASE', 'kaffah_koperasi'),
+            'username' => env('KOPRASI_DB_USERNAME'),
+            'password' => env('KOPRASI_DB_PASSWORD'),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),
