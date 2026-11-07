@@ -16,7 +16,7 @@ class Topup extends Model
         'user_id',    // Opsional, kalau lu pake ini di fitur topup manual kemarin
         'amount',
         'order_id',
-        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'flip'
+        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'flip' | 'doku'
         'status',
         'payment_url',
         'gateway_session_id',
@@ -48,7 +48,7 @@ class Topup extends Model
     public const MANUAL_METHOD = 'pending_manual';
 
     /** Metode yang saldonya masuk OTOMATIS dari callback gateway. */
-    public const GATEWAY_METHODS = ['flip'];
+    public const GATEWAY_METHODS = ['flip', 'doku'];
 
     /**
      * Batas panjang order_id menurut dokumentasi ESPAY.

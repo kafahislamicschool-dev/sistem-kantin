@@ -50,6 +50,50 @@ return [
         'sender_name' => env('FLIP_SENDER_NAME', 'Kantin Kaffah Islamic School'),
     ],
 
+    // Payment gateway DOKU (DOKU Checkout — non-SNAP).
+    //
+    // Ditambahkan 2026-11-07 sebagai gateway KEDUA di bawah Flip. Alur uangnya
+    // SAMA dengan Flip: ortu diarahkan ke halaman bayar DOKU, lalu DOKU
+    // mengirim HTTP notification ke /api/topup/doku/notification dan saldo
+    // dikredit otomatis setelah TERVERIFIKASI.
+    //
+    // SEC (fail-closed): bila client_id ATAU secret_key kosong, opsi Doku
+    // TIDAK ditampilkan dan SEMUA callback ditolak — tidak ada kredit saldo.
+    //
+    // Catatan implementasi:
+    //  - Auth API : signature non-SNAP di header (Client-Id, Request-Id,
+    //               Request-Timestamp, Request-Target, Digest) — HMAC-SHA256
+    //               dengan secret key, base64, prefix "HMACSHA256=".
+    //  - Callback : signature header DIVERIFIKASI (pertahanan lapis 1), TETAPI
+    //               yang jadi bukti uang tetap Check Status API
+    //               (GET /orders/v1/status/{invoice_number}) — body callback
+    //               tidak pernah dipercaya untuk soal nominal/status.
+    //  - Sandbox DOKU sedang bermasalah (2026-11-07), jadi integrasi ini belum
+    //               bisa diuji end-to-end. Kode sengaja dibuat fail-closed.
+    'doku' => [
+        'client_id' => env('DOKU_CLIENT_ID'),
+        'secret_key' => env('DOKU_SECRET_KEY'),
+        // Sandbox: https://api-sandbox.doku.com — Production: https://api.doku.com
+        'base_url' => env('DOKU_BASE_URL', 'https://api.doku.com'),
+        'is_staging' => env('DOKU_IS_STAGING', false),
+        // URL publik notification (didaftarkan di Dashboard DOKU → Notification URL).
+        'callback_url' => env('DOKU_CALLBACK_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/api/topup/doku/notification'),
+        'redirect_url' => env('DOKU_REDIRECT_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/parent/topup/riwayat'),
+        'cancel_url' => env('DOKU_CANCEL_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/parent/topup/riwayat'),
+        'title' => env('DOKU_TITLE', 'Top Up Saldo Kantin Kaffah'),
+        // Masa berlaku halaman bayar DOKU (MENIT) — default DOKU 60 menit.
+        // Ini masa hidup HALAMAN BAYAR, bukan masa berlaku tagihan internal.
+        // Bila ortu membayar setelah tagihan internal ditutup (expired), uang
+        // tetap masuk setelah Check Status membuktikannya — dicatat sebagai
+        // pembayaran telat, persis seperti Flip.
+        'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 60),
+        // Verifikasi signature pada HTTP notification (pertahanan lapis 1).
+        // Default AKTIF. Bila format signature notifikasi DOKU ternyata
+        // berbeda dari dokumentasi, jangan matikan ini tanpa menggantinya
+        // dengan pemeriksaan lain — Check Status tetap jadi bukti uang.
+        'verify_signature' => env('DOKU_VERIFY_SIGNATURE', true),
+    ],
+
     // reCAPTCHA login
     'recaptcha' => [
         'site_key' => env('RECAPTCHA_SITE_KEY'),

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Services\FlipTopupService;
+use App\Services\DokuTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -27,7 +28,8 @@ use Illuminate\Support\Facades\Log;
 class TopupApiController extends Controller
 {
     public function __construct(
-        private FlipTopupService $flip
+        private FlipTopupService $flip,
+        private DokuTopupService $doku
     ) {
     }
 
@@ -114,6 +116,27 @@ class TopupApiController extends Controller
         $payload = $this->flipPayload($request);
 
         [$httpStatus, $body] = $this->flip->handleNotification(
+            $payload,
+            $request->headers->all(),
+            (string) $request->getContent()
+        );
+
+        return response()->json($body, $httpStatus);
+    }
+
+    // 2b. CALLBACK Doku — ditembak server Doku setelah pelanggan membayar.
+    //     TANPA auth. Body JSON Notification (order.invoice_number,
+    //     transaction.status, dst) + header Client-Id/Request-Id/
+    //     Request-Timestamp/Signature. Seluruh validasi ada di
+    //     DokuTopupService: signature, invoice dikenal, lalu RE-VERIFIKASI ke
+    //     Check Status API sebelum saldo dikredit.
+    public function dokuNotification(Request $request)
+    {
+        $payload = $request->isJson()
+            ? (array) $request->json()->all()
+            : (array) $request->post();
+
+        [$httpStatus, $body] = $this->doku->handleNotification(
             $payload,
             $request->headers->all(),
             (string) $request->getContent()

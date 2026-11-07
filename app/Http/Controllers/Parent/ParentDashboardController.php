@@ -7,6 +7,7 @@ use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Services\FlipTopupService;
+use App\Services\DokuTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -123,6 +124,7 @@ class ParentDashboardController extends Controller
         return view('parent.topup', [
             'student' => $student,
             'flipAvailable' => app(FlipTopupService::class)->available(),
+            'dokuAvailable' => app(DokuTopupService::class)->available(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
             // Batas pengajuan manual ditampilkan ke ortu (jangan hardcode di view).
@@ -139,7 +141,7 @@ class ParentDashboardController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
-            'method' => ['required', 'in:pending_manual,flip'],
+            'method' => ['required', 'in:pending_manual,flip,doku'],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
@@ -215,8 +217,12 @@ class ParentDashboardController extends Controller
             }
         }
 
-        // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial Flip kosong.
-        if ($validated['method'] === FlipTopupService::METHOD && ! app(FlipTopupService::class)->available()) {
+        // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
+        // Dicek PER GATEWAY yang dipilih, supaya Flip yang mati tidak ikut
+        // mematikan Doku (dan sebaliknya).
+        $gateway = $this->gatewayService($validated['method']);
+
+        if ($gateway !== null && ! $gateway->available()) {
             return back()->with('error', 'Pembayaran online belum tersedia. Silakan gunakan topup manual (tunai ke kasir) atau hubungi admin.');
         }
 
@@ -242,9 +248,9 @@ class ParentDashboardController extends Controller
             return redirect()->route('parent.topup.confirm', $topup);
         }
 
-        // FLIP: buat bill link lalu redirect ke Flip Checkout.
+        // GATEWAY: buat sesi bayar lalu redirect ke halaman checkout gateway.
         // Bila gagal: hapus baris pending (tanpa jejak saldo) + kembali ke form.
-        $payment = app(FlipTopupService::class)->createPayment($topup);
+        $payment = $gateway?->createPayment($topup);
 
         if ($payment === null) {
             $topup->delete();
@@ -326,11 +332,23 @@ class ParentDashboardController extends Controller
      */
     private function rebuildPaymentUrl(Topup $topup): ?array
     {
-        if ($topup->payment_method === FlipTopupService::METHOD) {
-            return app(FlipTopupService::class)->resumePayment($topup);
-        }
+        return $this->gatewayService((string) $topup->payment_method)?->resumePayment($topup);
+    }
 
-        return null;
+    /**
+     * Service gateway untuk sebuah metode, atau null bila metode bukan gateway.
+     *
+     * Satu tempat untuk memetakan metode → service, supaya penambahan gateway
+     * berikutnya tidak perlu menyentuh tiga blok kode yang berbeda (submit,
+     * resume, dan rebuild) dan tidak ada yang tertinggal.
+     */
+    private function gatewayService(string $method): FlipTopupService|DokuTopupService|null
+    {
+        return match ($method) {
+            FlipTopupService::METHOD => app(FlipTopupService::class),
+            DokuTopupService::METHOD => app(DokuTopupService::class),
+            default => null,
+        };
     }
 
     /**

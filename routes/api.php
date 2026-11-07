@@ -41,6 +41,14 @@ Route::post('/topup/request', [TopupApiController::class, 'requestTopup'])
 Route::post('/topup/flip/notification', [TopupApiController::class, 'flipNotification'])
     ->middleware('throttle:60,1');
 
+// 2b. CALLBACK / HTTP NOTIFICATION Doku. TANPA auth (dipanggil server Doku).
+//     URL ini yang didaftarkan sebagai Notification URL di Dashboard Doku:
+//     /api/topup/doku/notification
+//     Validasi Client-Id + signature header, lalu RE-VERIFIKASI ke
+//     GET /orders/v1/status/{invoice_number} sebelum kredit saldo.
+Route::post('/topup/doku/notification', [TopupApiController::class, 'dokuNotification'])
+    ->middleware('throttle:60,1');
+
 // 3. SEC (MEDIUM-2): cek status topup dilindungi Sanctum + throttle supaya
 //    nominal & status transaksi tidak bisa diintip siapa pun (enum order_id).
 Route::get('/topup/status/{order_id}', [TopupApiController::class, 'checkStatus'])

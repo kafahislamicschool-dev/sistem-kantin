@@ -57,7 +57,7 @@
                 </span>
             </label>
 
-            {{-- FLIP: satu-satunya gateway online; aktif bila kredensial terisi (FAIL-CLOSED). --}}
+            {{-- FLIP: gateway online pertama; aktif bila kredensial terisi (FAIL-CLOSED). --}}
             <label class="tap mt-2 flex items-center gap-3 p-4 rounded-2xl border-2 transition {{ $flipAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60' }}"
                    :class="method === 'flip' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
                 <input type="radio" name="method" value="flip" x-model="method"
@@ -74,7 +74,24 @@
                 </span>
             </label>
 
-            @if(! $flipAvailable)
+            {{-- DOKU: gateway online kedua, alur sama dengan Flip (redirect + callback). --}}
+            <label class="tap mt-2 flex items-center gap-3 p-4 rounded-2xl border-2 transition {{ $dokuAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60' }}"
+                   :class="method === 'doku' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
+                <input type="radio" name="method" value="doku" x-model="method"
+                       @disabled(! $dokuAvailable) class="text-[#1A9BD5] focus:ring-0">
+                <span class="min-w-0">
+                    <span class="block font-bold text-gray-900 text-sm">Pembayaran Online (Doku)</span>
+                    <span class="block text-xs text-gray-400 font-medium">
+                        @if($dokuAvailable)
+                            Diarahkan ke halaman bayar Doku (VA, QRIS, e-wallet). Saldo otomatis.
+                        @else
+                            Pembayaran online belum tersedia.
+                        @endif
+                    </span>
+                </span>
+            </label>
+
+            @if(! $flipAvailable && ! $dokuAvailable)
                 <div class="mt-2 flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
                     <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     <span>Pembayaran online belum tersedia. Silakan gunakan topup manual ke kasir.</span>
@@ -101,6 +118,10 @@
         <p class="text-center text-xs text-gray-400 font-medium"
            x-show="method === 'flip'" x-cloak>
             Diarahkan ke halaman bayar Flip. Saldo masuk otomatis setelah pembayaran berhasil.
+        </p>
+        <p class="text-center text-xs text-gray-400 font-medium"
+           x-show="method === 'doku'" x-cloak>
+            Diarahkan ke halaman bayar Doku. Saldo masuk otomatis setelah pembayaran berhasil.
         </p>
     </form>
 
