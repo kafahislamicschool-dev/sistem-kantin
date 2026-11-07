@@ -148,11 +148,13 @@ class ParentPortalAuthService
      */
     private function findSiblingParent(Student $student): ?User
     {
-        $phone = preg_replace('/\D+/', '', (string) $student->phone);
+        $phone = $this->normalizePhone((string) $student->phone);
         if ($phone === '') {
             return null;
         }
 
+        // Ambil kandidat dengan 8 digit terakhir (indeks LIKE), lalu
+        // bandingkan ulang secara PERSIS setelah normalisasi.
         $siblingUserIds = Student::query()
             ->whereKeyNot($student->id)
             ->whereNotNull('user_id')
@@ -181,13 +183,37 @@ class ParentPortalAuthService
                 ->pluck('phone');
 
             foreach ($siblings as $siblingPhone) {
-                if (preg_replace('/\D+/', '', (string) $siblingPhone) === $phone) {
+                if ($this->normalizePhone((string) $siblingPhone) === $phone) {
                     return $candidate;
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * Normalisasi nomor HP: hanya digit, awalan 62 → 0.
+     *
+     * ATURAN KETAT NOMOR ORTU (2026-11-07): nomor HP adalah identitas
+     * keluarga. Normalisasi ini dipakai di dua tempat yang HARUS konsisten —
+     * deteksi saudara saat login (di sini) dan aturan klaim anak di
+     * ParentDashboardController — supaya 0812… dan 62812… tidak dianggap
+     * dua keluarga berbeda. Bukan untuk autentikasi.
+     */
+    private function normalizePhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        if ($digits === null || $digits === '') {
+            return '';
+        }
+
+        if (str_starts_with($digits, '62')) {
+            $digits = '0' . substr($digits, 2);
+        }
+
+        return $digits;
     }
 
     private function createPortalUser(Student $student): User

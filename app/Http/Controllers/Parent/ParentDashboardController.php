@@ -387,14 +387,17 @@ class ParentDashboardController extends Controller
 
         $userId = $request->user()->id;
 
-        // FASE 4: verifikasi 3 data sudah membuktikan ortu bersangkutan.
-        // Bila NIS belum tertaut siapa pun → tautkan ke akun ortu ini.
-        // Bila sudah tertaut ke akun ortu LAIN → pindahkan ke akun ini? TIDAK.
-        //   Verifikasi 3 data pembanding membuktikan ortu tahu NIS + tanggal
-        //   lahir + 4 digit HP, jadi bila akun lamanya hasil registrasi Fase 2
-        //   (mis. dulu dibuat dengan email yang sudah tidak dipakai), tautan
-        //   boleh dipindah — tetapi HANYA dari akun portal, bukan dari akun
-        //   ber-password milik orang lain (fail-closed, tidak pernah menimpa).
+        // FASE 4 + ATURAN KETAT NOMOR ORTU (2026-11-07):
+        // Verifikasi 3 data membuktikan ortu tahu data anak, TAPI itu belum
+        // cukup untuk menggabungkan anak ke akun yang sudah ada. Anak hanya
+        // boleh diklaim bila NOMOR HP-nya SAMA dengan nomor HP anak yang
+        // sudah terdaftar di akun ortu ini. Alasannya: nomor HP orang tua
+        // adalah identitas keluarga — dua anak dengan nomor berbeda berarti
+        // dua keluarga berbeda, dan menggabungkannya membuat satu akun bisa
+        // melihat saldo & tagihan keluarga lain.
+        //
+        // Bila sudah tertaut ke akun ortu LAIN → tolak (fail-closed),
+        // tidak pernah menimpa tautan milik orang lain.
         DB::transaction(function () use ($student, $userId) {
             $locked = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
 
@@ -410,12 +413,67 @@ class ParentDashboardController extends Controller
                 ]);
             }
 
+            // ATURAN KETAT: nomor HP anak yang diklaim HARUS sama dengan nomor
+            // HP minimal satu anak yang sudah terdaftar di akun ini.
+            $registeredPhones = Student::query()
+                ->where('user_id', $userId)
+                ->whereNotNull('phone')
+                ->pluck('phone')
+                ->map(fn ($p) => $this->normalizePhone((string) $p))
+                ->filter()
+                ->unique();
+
+            if ($registeredPhones->isEmpty()) {
+                // Akun tanpa nomor terdaftar: tidak ada pembanding, jadi tidak
+                // ada dasar untuk menolak maupun menerima. Fail-closed.
+                throw ValidationException::withMessages([
+                    'nis' => 'Akun Anda belum punya nomor HP terdaftar. Hubungi admin kantin untuk melengkapi data.',
+                ]);
+            }
+
+            $candidatePhone = $this->normalizePhone((string) $locked->phone);
+
+            if ($candidatePhone === '' || ! $registeredPhones->contains($candidatePhone)) {
+                throw ValidationException::withMessages([
+                    'nis' => 'Nomor HP anak ini berbeda dengan nomor HP yang terdaftar di akun Anda. '
+                        . 'Anak hanya bisa ditambahkan bila nomor HP orang tuanya sama. '
+                        . 'Hubungi admin kantin bila nomor HP perlu diperbaiki.',
+                ]);
+            }
+
             $locked->user_id = $userId;
             $locked->save();
         });
 
+        // JEJAK AUDIT: penggabungan anak ke akun ortu harus bisa ditelusuri.
+        \App\Services\ActivityLogger::record('parent_child_claimed', $student, [
+            'student_id' => $student->id,
+            'parent_user_id' => $userId,
+            'note' => 'Anak ditambahkan ke akun ortu (nomor HP cocok).',
+        ]);
+
         return redirect()->route('parent.dashboard', ['child_id' => $student->id])
             ->with('success', 'Berhasil menambahkan anak: ' . $student->name . '.');
+    }
+
+    /**
+     * Normalisasi nomor HP untuk perbandingan: hanya digit, awalan 62 → 0.
+     * Dipakai HANYA untuk mencocokkan nomor ortu antar anak (bukan untuk
+     * autentikasi), jadi bentuk 0812… dan 62812… dianggap sama.
+     */
+    private function normalizePhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        if ($digits === null || $digits === '') {
+            return '';
+        }
+
+        if (str_starts_with($digits, '62')) {
+            $digits = '0' . substr($digits, 2);
+        }
+
+        return $digits;
     }
 
     // ---------------------------------------------------------------------

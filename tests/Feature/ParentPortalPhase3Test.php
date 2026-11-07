@@ -400,8 +400,13 @@ test('endpoint ganti email sudah tidak ada', function () {
 // Multi-anak
 // ---------------------------------------------------------------------------
 
-test('ortu bisa klaim anak lain dari dashboard', function () {
+test('ortu bisa klaim anak lain dari dashboard bila nomor HP sama', function () {
     $ortu = ortuF3();
+
+    // Anak lama terdaftar di akun ortu ini dengan nomor HP ortu.
+    // Nomor HP adalah identitas keluarga: klaim hanya boleh bila nomornya sama.
+    siswaF3($ortu, ['nis' => 'NIS-ANAK-1', 'date_of_birth' => '2015-01-01', 'phone' => '081234567890']);
+
     $anakBaru = siswaF3(null, ['nis' => 'NIS-BARU-9', 'date_of_birth' => '2016-01-01', 'phone' => '081234567890']);
 
     $this->actingAs($ortu)
@@ -414,6 +419,68 @@ test('ortu bisa klaim anak lain dari dashboard', function () {
         ->assertRedirect(route('parent.dashboard', ['child_id' => $anakBaru->id]));
 
     expect($anakBaru->fresh()->user_id)->toBe($ortu->id);
+});
+
+test('ortu TIDAK bisa klaim anak dengan nomor HP berbeda', function () {
+    $ortu = ortuF3();
+
+    // Anak terdaftar memakai nomor 081234567890.
+    siswaF3($ortu, ['nis' => 'NIS-ANAK-1', 'date_of_birth' => '2015-01-01', 'phone' => '081234567890']);
+
+    // Anak kedua nomornya BEDA → bukan satu keluarga menurut data.
+    $anakLain = siswaF3(null, ['nis' => 'NIS-BEDA-HP', 'date_of_birth' => '2016-01-01', 'phone' => '089999998888']);
+
+    $this->actingAs($ortu)
+        ->withSession(['parent_portal_verified_at' => now()->timestamp])
+        ->post(route('parent.claim-child.store'), [
+            'nis' => 'NIS-BEDA-HP',
+            'date_of_birth' => '2016-01-01',
+            'phone_last4' => '8888',
+        ])
+        ->assertSessionHasErrors('nis');
+
+    expect($anakLain->fresh()->user_id)->toBeNull();
+});
+
+test('format nomor 62 dan 0 dianggap sama saat klaim anak', function () {
+    $ortu = ortuF3();
+
+    // Anak lama tersimpan dengan awalan 0.
+    siswaF3($ortu, ['nis' => 'NIS-ANAK-1', 'date_of_birth' => '2015-01-01', 'phone' => '081234567890']);
+
+    // Anak baru tersimpan dengan awalan 62 (bentuk internasional) — orang yang sama.
+    $anakBaru = siswaF3(null, ['nis' => 'NIS-62', 'date_of_birth' => '2016-01-01', 'phone' => '6281234567890']);
+
+    $this->actingAs($ortu)
+        ->withSession(['parent_portal_verified_at' => now()->timestamp])
+        ->post(route('parent.claim-child.store'), [
+            'nis' => 'NIS-62',
+            'date_of_birth' => '2016-01-01',
+            'phone_last4' => '7890',
+        ])
+        ->assertRedirect(route('parent.dashboard', ['child_id' => $anakBaru->id]));
+
+    expect($anakBaru->fresh()->user_id)->toBe($ortu->id);
+});
+
+test('akun ortu tanpa nomor HP terdaftar tidak bisa klaim anak (fail-closed)', function () {
+    $ortu = ortuF3();
+
+    // Anak terdaftar TANPA nomor HP → tidak ada pembanding.
+    siswaF3($ortu, ['nis' => 'NIS-TANPA-HP', 'date_of_birth' => '2015-01-01', 'phone' => null]);
+
+    $anakBaru = siswaF3(null, ['nis' => 'NIS-ADA-HP', 'date_of_birth' => '2016-01-01', 'phone' => '081234567890']);
+
+    $this->actingAs($ortu)
+        ->withSession(['parent_portal_verified_at' => now()->timestamp])
+        ->post(route('parent.claim-child.store'), [
+            'nis' => 'NIS-ADA-HP',
+            'date_of_birth' => '2016-01-01',
+            'phone_last4' => '7890',
+        ])
+        ->assertSessionHasErrors('nis');
+
+    expect($anakBaru->fresh()->user_id)->toBeNull();
 });
 
 test('ortu tidak bisa klaim anak yang sudah milik ortu lain', function () {
