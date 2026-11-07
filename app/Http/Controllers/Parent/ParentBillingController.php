@@ -23,22 +23,14 @@ use Illuminate\Http\Request;
 class ParentBillingController extends Controller
 {
     /** Beranda tagihan: ringkasan + daftar semua tagihan anak. */
-    public function index(Request $request)
+    public function index(Request $request, Student $student)
     {
-        $children = $this->childrenOf($request);
-        $selected = $this->selectedChild($request, $children);
+        $this->authorizeChild($request, $student);
 
-        if (! $selected) {
-            return view('parent.billing.index', [
-                'children' => $children,
-                'selected' => null,
-                'invoices' => collect(),
-                'ringkasan' => ['total' => 0, 'dibayar' => 0, 'sisa' => 0, 'jumlah' => 0],
-            ]);
-        }
+        $children = $this->childrenOf($request);
 
         $invoices = KoprasiInvoice::with(['items', 'payments'])
-            ->where('student_id', $selected->id)
+            ->where('student_id', $student->id)
             ->orderByDesc('periode')
             ->orderByDesc('id')
             ->get();
@@ -57,7 +49,7 @@ class ParentBillingController extends Controller
 
         return view('parent.billing.index', [
             'children' => $children,
-            'selected' => $selected,
+            'selected' => $student,
             'invoices' => $invoices,
             'ringkasan' => $ringkasan,
         ]);
@@ -115,17 +107,6 @@ class ParentBillingController extends Controller
             ->where('user_id', $request->user()->id)
             ->orderBy('name')
             ->get();
-    }
-
-    private function selectedChild(Request $request, $children): ?Student
-    {
-        if ($children->isEmpty()) {
-            return null;
-        }
-
-        $childId = $request->integer('child_id');
-
-        return $children->firstWhere('id', $childId) ?? $children->first();
     }
 
     /**
