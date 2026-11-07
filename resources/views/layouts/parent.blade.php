@@ -113,7 +113,21 @@
         @auth
             @if(auth()->user()->role === 'parent')
                 @php
-                    $activeChild = $selected ?? ($children[0] ?? auth()->user()->students()->first());
+                    // Prioritas anak aktif (TIDAK lewat variabel view: komponen
+                    // x-parent tidak mewarisi $selected/$children/$student dari
+                    // view pemanggil, jadi fallback lama selalu students()->first()
+                    // → tombol "Ajukan Topup" selalu membawa anak pertama walau
+                    // ortu sedang melihat anak keduanya → tagihan salah anak).
+                    // 1. Siswa ter-bound di route ({student}) — halaman anak-spesifik.
+                    // 2. child_id di query string (dashboard) — HARUS milik ortu ini.
+                    // 3. Fallback terakhir: anak pertama.
+                    $activeChild = request()->route('student');
+                    if (!$activeChild && request()->filled('child_id')) {
+                        $activeChild = auth()->user()->students()->find(request()->integer('child_id'));
+                    }
+                    if (!$activeChild) {
+                        $activeChild = auth()->user()->students()->first();
+                    }
                 @endphp
 
                 <div x-cloak
