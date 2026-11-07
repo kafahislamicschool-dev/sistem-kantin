@@ -262,6 +262,11 @@ class ParentDashboardController extends Controller
         // pembayaran kehilangan tagihannya.
         $topup->payment_url = $payment['url'];
         $topup->gateway_session_id = $payment['session_id'] ?? null;
+        // Request-Id DOKU: satu-satunya kunci yang diterima Check Status.
+        // Tanpa ini callback tidak bisa diverifikasi dan saldo tidak akan masuk.
+        if (array_key_exists('request_id', $payment)) {
+            $topup->gateway_request_id = $payment['request_id'];
+        }
         $topup->save();
 
         return redirect()->away($payment['url']);
@@ -286,6 +291,14 @@ class ParentDashboardController extends Controller
         $student = $topup->student;
         abort_if($student === null, 404);
         $this->ensureOwns($student);
+
+        // DOKU tidak mengirim notification (terbukti 2026-11-07). Sebelum
+        // menyuruh ortu membayar lagi, tanyakan dulu ke Check Status: kalau
+        // ternyata sudah lunas, uangnya masuk sekarang, bukan hilang.
+        if ($topup->payment_method === DokuTopupService::METHOD) {
+            app(DokuTopupService::class)->syncFromStatus($topup);
+            $topup->refresh();
+        }
 
         if ($topup->status !== Topup::STATUS_PENDING) {
             return redirect()->route('parent.topup.history')
@@ -317,6 +330,9 @@ class ParentDashboardController extends Controller
 
             $topup->payment_url = $rebuilt['url'];
             $topup->gateway_session_id = $rebuilt['session_id'] ?? $topup->gateway_session_id;
+            if (array_key_exists('request_id', $rebuilt) && $rebuilt['request_id']) {
+                $topup->gateway_request_id = $rebuilt['request_id'];
+            }
             $topup->save();
             $topup->refresh();
         }
@@ -333,6 +349,43 @@ class ParentDashboardController extends Controller
     private function rebuildPaymentUrl(Topup $topup): ?array
     {
         return $this->gatewayService((string) $topup->payment_method)?->resumePayment($topup);
+    }
+
+    /**
+     * Pulihkan pembayaran DOKU yang notification-nya tidak pernah datang.
+     *
+     * Dipanggil saat ortu membuka riwayat top-up — yaitu halaman yang justru
+     * dibuka kembali setelah kembali dari halaman bayar DOKU. Untuk setiap
+     * tagihan DOKU yang masih menunggu, Check Status ditanyakan sekali.
+     *
+     * Dibatasi jumlahnya supaya membuka riwayat tidak memicu puluhan request
+     * keluar, dan dilewati sepenuhnya bila DOKU sedang tidak dikonfigurasi.
+     */
+    private function syncPendingDokuTopups(int $parentId): void
+    {
+        $doku = app(DokuTopupService::class);
+
+        if (! $doku->available()) {
+            return;
+        }
+
+        $pending = Topup::where('parent_id', $parentId)
+            ->where('payment_method', DokuTopupService::METHOD)
+            ->where('status', Topup::STATUS_PENDING)
+            ->latest()
+            ->limit(5)
+            ->get();
+
+        foreach ($pending as $topup) {
+            try {
+                $doku->syncFromStatus($topup);
+            } catch (\Throwable $e) {
+                // Kegagalan satu tagihan tidak boleh menggagalkan halaman.
+                \Log::warning('Doku sync dilewati: ' . $e->getMessage(), [
+                    'order_id' => $topup->order_id,
+                ]);
+            }
+        }
     }
 
     /**
@@ -379,6 +432,8 @@ class ParentDashboardController extends Controller
     /** Riwayat pengajuan topup ortu. */
     public function topupHistory(Request $request)
     {
+        $this->syncPendingDokuTopups($request->user()->id);
+
         $topups = Topup::with('student')
             ->where('parent_id', $request->user()->id)
             ->latest()

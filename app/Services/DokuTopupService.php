@@ -164,7 +164,7 @@ class DokuTopupService
     /**
      * Buat sesi bayar DOKU & kembalikan URL checkout.
      *
-     * @return array{url:string,session_id:?string}|null null bila gagal.
+     * @return array{url:string,session_id:?string,request_id:?string}|null null bila gagal.
      */
     public function createPayment(Topup $topup): ?array
     {
@@ -204,6 +204,19 @@ class DokuTopupService
             ],
         ];
 
+        // Paksa arah notifikasi Checkout ke endpoint kita, tanpa bergantung
+        // pada setelan Notification URL per bank di Back Office DOKU.
+        // Tanpa ini, Checkout memakai setelan merchant/bank yang tidak dapat
+        // kita pastikan — dan callback yang tidak datang berarti pembayaran
+        // sah tidak pernah masuk saldo.
+        $callbackUrl = (string) config('kantin.doku.callback_url');
+
+        if ($callbackUrl !== '') {
+            $body['additional_info'] = [
+                'override_notification_url' => $callbackUrl,
+            ];
+        }
+
         if ($student) {
             $body['order']['line_items'] = [[
                 'id' => (string) $topup->order_id,
@@ -214,7 +227,8 @@ class DokuTopupService
             ]];
         }
 
-        $result = $this->postJson(self::CHECKOUT_PATH, $body);
+        $checkoutRequestId = null;
+        $result = $this->postJson(self::CHECKOUT_PATH, $body, $checkoutRequestId);
 
         if ($result === null) {
             return null;
@@ -237,6 +251,8 @@ class DokuTopupService
         return [
             'url' => $url,
             'session_id' => is_string($sessionId) && $sessionId !== '' ? $sessionId : null,
+            // WAJIB disimpan: satu-satunya kunci yang diterima Check Status DOKU.
+            'request_id' => is_string($checkoutRequestId) && $checkoutRequestId !== '' ? $checkoutRequestId : null,
         ];
     }
 
@@ -331,7 +347,9 @@ class DokuTopupService
 
         // d. RE-VERIFIKASI ke Check Status API. Ini bukti sebenarnya — body
         //    notification tidak pernah dipercaya untuk soal uang.
-        $verified = $this->verifyTransaction($invoiceNumber);
+        // Kunci kedua = Request-Id yang tersimpan; invoice_number kita sendiri
+        // dibalas 404 oleh DOKU sehingga Request-Id yang biasanya berhasil.
+        $verified = $this->verifyTransaction($invoiceNumber, (string) ($topup->gateway_request_id ?? ''));
 
         if ($verified === null) {
             // Gangguan API / verifikasi gagal → minta DOKU kirim ulang nanti.
@@ -374,6 +392,92 @@ class DokuTopupService
         $credited = $this->creditTopup($topup, $trxId, true);
 
         return [200, ['status' => 'ok', 'credited' => $credited]];
+    }
+
+    /**
+     * Jalur cadangan saat DOKU TIDAK mengirim notification.
+     *
+     * Masalah nyata (dibuktikan 2026-11-07): Checkout menerima pembayaran dan
+     * menampilkan "Payment Successful", Check Status melaporkan SUCCESS, tetapi
+     * DOKU tidak pernah POST ke endpoint notifikasi kita — dan
+     * `additional_info.override_notification_url` ikut diabaikan. Tanpa jalur
+     * cadangan, uang masuk ke DOKU sementara saldo siswa tidak bertambah.
+     *
+     * Jadi saat ortu kembali dari halaman bayar (atau membuka riwayat), kita
+     * tanyakan sendiri ke Check Status untuk tagihan yang masih menunggu.
+     *
+     * AMAN untuk dijalankan berkali-kali dan berdampingan dengan notification:
+     *  - Uang tetap hanya dikredit lewat creditTopup() yang mengunci baris
+     *    (lockForUpdate) dan melewati tagihan yang sudah 'success'.
+     *  - Invoice hasil Check Status wajib sama dengan order_id kita.
+     *  - Nominal hasil Check Status wajib sama dengan nominal di DB.
+     *  - Hanya menghubungi jaringan untuk tagihan yang memang belum dibayar.
+     *
+     * @return bool true bila tagihan ini (atau sebelumnya) sudah terkredit.
+     */
+    public function syncFromStatus(Topup $topup): bool
+    {
+        if ($topup->payment_method !== self::METHOD) {
+            return false;
+        }
+
+        // Sudah lunas: tidak ada yang perlu ditanyakan.
+        if ($topup->status === Topup::STATUS_SUCCESS) {
+            return true;
+        }
+
+        if (! $this->available()) {
+            return false;
+        }
+
+        // Hanya pending yang boleh dikredit. Status lain (failed/expired) tidak
+        // disentuh di sini — pembayaran telat tetap ditangani notification.
+        if ($topup->status !== Topup::STATUS_PENDING) {
+            return false;
+        }
+
+        $verified = $this->verifyTransaction(
+            (string) $topup->order_id,
+            (string) ($topup->gateway_request_id ?? '')
+        );
+
+        if ($verified === null) {
+            // 404 / gangguan API = belum ada pembayaran atau DOKU tak menjawab.
+            // Bukan kegagalan: cukup tunggu, ortu bisa buka lagi nanti.
+            return false;
+        }
+
+        if (! $verified['paid']) {
+            return false;
+        }
+
+        // Anti salah-pasang: invoice dari DOKU harus tagihan ini juga.
+        if ($verified['invoice'] !== '' && ! hash_equals((string) $topup->order_id, $verified['invoice'])) {
+            Log::error('Doku sync DITOLAK: invoice Check Status tidak cocok dengan DB.', [
+                'db' => $topup->order_id,
+                'verified' => $verified['invoice'],
+            ]);
+            return false;
+        }
+
+        if (! $this->amountMatches((float) $topup->amount, $verified['amount'])) {
+            Log::error('Doku sync DITOLAK: nominal Check Status tidak cocok dengan DB.', [
+                'order_id' => $topup->order_id,
+                'verified_amount' => $verified['amount'],
+                'db' => (float) $topup->amount,
+            ]);
+            return false;
+        }
+
+        Log::info('Doku sync: pembayaran ditemukan lewat Check Status (notification tidak datang).', [
+            'order_id' => $topup->order_id,
+            'trx_id' => $verified['trx_id'],
+            'amount' => $verified['amount'],
+        ]);
+
+        $trxId = $verified['trx_id'] !== '' ? $verified['trx_id'] : (string) $topup->order_id;
+
+        return $this->creditTopup($topup, $trxId, true);
     }
 
     /**
@@ -428,20 +532,60 @@ class DokuTopupService
     }
 
     /**
-     * Cek transaksi langsung ke DOKU: GET /orders/v1/status/{invoice_number}.
+     * Cek transaksi langsung ke DOKU: GET /orders/v1/status/{kunci}.
+     *
+     * DOKU menerima `order.invoice_number` ATAU `Request-Id` sebagai kunci.
+     * Praktiknya invoice_number kita dibalas 404 `data_not_found`, sehingga
+     * Request-Id (UUID yang kita kirim saat membuat tagihan) adalah kunci yang
+     * benar-benar bekerja. Karena itu $invoiceNumber dicoba lebih dulu (agar
+     * tagihan lama tetap terbaca bila DOKU mengindeksnya), lalu $requestId.
      *
      * Untuk GET, komponen Digest TIDAK disertakan (dokumentasi DOKU).
      *
      * @return array{status:string,paid:bool,amount:float,invoice:string,trx_id:string}|null
      *         null bila request gagal / tidak dapat dipercaya.
      */
-    public function verifyTransaction(string $invoiceNumber): ?array
+    public function verifyTransaction(string $invoiceNumber, ?string $requestId = null): ?array
     {
-        if (! $this->available() || trim($invoiceNumber) === '') {
+        if (! $this->available()) {
             return null;
         }
 
-        $path = self::STATUS_PATH . rawurlencode($invoiceNumber);
+        $invoiceNumber = trim($invoiceNumber);
+        $requestId = trim((string) $requestId);
+
+        $keys = array_values(array_filter([$invoiceNumber, $requestId], fn ($k) => $k !== ''));
+
+        if ($keys === []) {
+            return null;
+        }
+
+        $first = $this->queryStatus($keys[0]);
+
+        // invoice_number tidak dikenal DOKU -> coba Request-Id sebelum menyerah.
+        if ($first === null && count($keys) > 1) {
+            $second = $this->queryStatus($keys[1]);
+
+            if ($second !== null) {
+                Log::info('Doku check status berhasil lewat Request-Id.', ['invoice' => $invoiceNumber]);
+                return $second;
+            }
+
+            return null;
+        }
+
+        return $first;
+    }
+
+    /**
+     * Satu panggilan Check Status untuk satu kunci.
+     *
+     * @return array{status:string,paid:bool,amount:float,invoice:string,trx_id:string}|null
+     */
+    private function queryStatus(string $key): ?array
+    {
+        $invoiceNumber = $key;
+        $path = self::STATUS_PATH . rawurlencode($key);
         $requestId = (string) Str::uuid();
         $timestamp = $this->timestamp();
 
@@ -625,9 +769,12 @@ class DokuTopupService
      * server DOKU.
      *
      * @param  array<string,mixed>  $payload
+     * @param  string|null  $requestId  Diisi (by-ref) dengan Request-Id yang dipakai
+     *                                  agar pemanggil bisa menyimpannya untuk
+     *                                  Check Status (DOKU menerima Request-Id).
      * @return array<string,mixed>|null Body JSON bila sukses.
      */
-    private function postJson(string $path, array $payload): ?array
+    private function postJson(string $path, array $payload, ?string &$requestId = null): ?array
     {
         $rawBody = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 

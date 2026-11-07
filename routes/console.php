@@ -29,3 +29,13 @@ Schedule::command('kantin:expire-gateway-topups')
     ->everyFifteenMinutes()
     ->withoutOverlapping()
     ->onOneServer();
+
+// DOKU Checkout TIDAK mengirim notification (dibuktikan 2026-11-07 dengan
+// pembayaran sungguhan: Check Status SUCCESS, tapi nol POST ke endpoint kita).
+// Tanpa sapuan ini, ortu yang membayar lalu menutup aplikasi tidak akan
+// mendapat saldo sampai dia membuka riwayat top-up. Tiap 5 menit, hanya
+// menyentuh baris 'pending' yang lebih tua dari 5 menit.
+Schedule::command('kantin:reconcile-doku-topups')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();

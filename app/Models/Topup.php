@@ -20,6 +20,10 @@ class Topup extends Model
         'status',
         'payment_url',
         'gateway_session_id',
+        // Request-Id (UUID) yang dikirim ke DOKU. Wajib disimpan: Check Status
+        // DOKU menerima invoice_number ATAU Request-Id, dan invoice_number
+        // kita ternyata dibalas 404 data_not_found.
+        'gateway_request_id',
         // Jejak audit keputusan admin (TOPUP MANUAL). Tidak diisi dari request
         // user; hanya diisi oleh ManualTopupService di sisi server.
         'reviewed_by',
