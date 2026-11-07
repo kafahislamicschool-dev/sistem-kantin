@@ -99,10 +99,14 @@
                                         </svg>
                                         Pairing Kartu NFC
                                     </label>
-                                    <input type="text" name="nfc_card_id" class="w-full rounded-lg border-blue-300 focus:border-blue-500 focus:ring focus:ring-blue-200 transition shadow-sm placeholder-blue-300" placeholder="Klik disini, lalu tempel kartu..." autocomplete="off">
+                                    <input type="text" name="nfc_card_id" value="{{ old('nfc_card_id') }}" class="w-full rounded-lg border-blue-300 focus:border-blue-500 focus:ring focus:ring-blue-200 transition shadow-sm placeholder-blue-300" placeholder="Klik disini, lalu tempel kartu..." autocomplete="off">
                                     <p class="text-xs text-blue-600 mt-2">
                                         💡 Pastikan kursor berkedip di kolom ini sebelum scan kartu.
                                     </p>
+                                    <p class="text-xs text-gray-400 mt-1">Satu kartu hanya untuk satu siswa. Boleh dikosongkan.</p>
+                                    @error('nfc_card_id')
+                                        <p class="text-xs text-rose-600 font-medium mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
                             </div>
                         </div>

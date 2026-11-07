@@ -6,6 +6,8 @@ use App\Models\Student;
 use App\Models\SchoolClass;
 use App\Models\User;
 use App\Models\WalletLog;
+use App\Rules\NfcCardNotTaken;
+use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -57,7 +59,9 @@ class StudentController extends Controller
             'name' => 'required|string|max:255',
             'date_of_birth' => 'required|date|before:today',
             'nis' => 'nullable|string|unique:students,nis',
-            'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id',
+            // Kartu NFC WAJIB unik. Pesan errornya menyebut nama siswa
+            // pemakai kartu (lihat App\Rules\NfcCardNotTaken).
+            'nfc_card_id' => ['nullable', 'string', 'max:100', new NfcCardNotTaken()],
             // Wajib no HP orang tua/siswa untuk akses verifikasi Portal Orang Tua (4 digit terakhir)
             'phone' => ['required', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
             'class_id' => 'required|exists:classes,id',
@@ -74,6 +78,11 @@ class StudentController extends Controller
         // FASE 4: normalisasi nomor HP ke digit saja (08xxxxxxxxxx) agar
         // 4 digit terakhir konsisten saat orang tua memasukkan kode.
         $validated['phone'] = $this->normalizePhone($validated['phone'] ?? null);
+
+        // Kartu NFC: rapikan spasi dan ubah kosong → NULL. Penting karena
+        // kolomnya unik — string kosong '' akan bentrok dengan siswa lain
+        // yang juga belum punya kartu, sedangkan NULL boleh berulang.
+        $validated['nfc_card_id'] = $this->normalizeNfc($validated['nfc_card_id'] ?? null);
 
         // SEC (mass assignment): `wallet_balance` sengaja TIDAK ada di
         // Student::$fillable, jadi ia tidak boleh ikut Student::create().
@@ -133,7 +142,9 @@ class StudentController extends Controller
             'name' => 'required|string|max:255',
             'date_of_birth' => 'required|date|before:today',
             'nis' => 'nullable|string|unique:students,nis,' . $student->id,
-            'nfc_card_id' => 'nullable|string|unique:students,nfc_card_id,' . $student->id,
+            // Kartu NFC WAJIB unik. Siswa ini sendiri dikecualikan supaya
+            // menyimpan ulang kartu yang sama tidak dianggap bentrok.
+            'nfc_card_id' => ['nullable', 'string', 'max:100', new NfcCardNotTaken($student->id)],
             // Wajib no HP orang tua/siswa untuk akses verifikasi Portal Orang Tua (4 digit terakhir)
             'phone' => ['required', 'string', 'max:20', 'regex:/^[0-9+()\-\s]{8,20}$/'],
             'class_id' => 'required|exists:classes,id',
@@ -149,9 +160,58 @@ class StudentController extends Controller
         // FASE 4: normalisasi nomor HP ke digit saja.
         $validated['phone'] = $this->normalizePhone($validated['phone'] ?? null);
 
+        // Kartu NFC: spasi dirapikan, kosong → NULL (lihat normalizeNfc).
+        $validated['nfc_card_id'] = $this->normalizeNfc($validated['nfc_card_id'] ?? null);
+
+        $perubahan = $this->diffStudent($student, $validated);
+
         $student->update($validated);
 
+        // Audit trail: perubahan data siswa (tanggal lahir, NFC, HP, kelas)
+        // sebelumnya tidak tercatat sama sekali, padahal semuanya dipakai
+        // untuk verifikasi Portal Orang Tua dan akses kartu.
+        if ($perubahan !== []) {
+            ActivityLogger::record('student_updated', $student, [
+                'description' => 'Ubah data siswa: ' . implode(', ', array_keys($perubahan)),
+                'changes' => $perubahan,
+            ]);
+        }
+
         return redirect()->route('students.index')->with('success', 'Data Siswa Berhasil Diupdate!');
+    }
+
+    /**
+     * Bandingkan data siswa sebelum & sesudah untuk audit log.
+     * Hanya field yang benar-benar berubah yang dicatat.
+     */
+    private function diffStudent(Student $student, array $validated): array
+    {
+        $perubahan = [];
+
+        foreach ($validated as $field => $baru) {
+            $lama = $student->getAttribute($field);
+
+            if ($field === 'date_of_birth') {
+                $lama = optional($student->date_of_birth)->format('Y-m-d');
+                $baru = $baru ? \Illuminate\Support\Carbon::parse($baru)->format('Y-m-d') : null;
+            }
+
+            if ((string) $lama !== (string) $baru) {
+                $perubahan[$field] = ['dari' => $lama, 'ke' => $baru];
+            }
+        }
+
+        return $perubahan;
+    }
+
+    /**
+     * Kartu NFC: buang spasi di ujung, dan ubah kosong menjadi NULL.
+     */
+    private function normalizeNfc(?string $card): ?string
+    {
+        $card = $card === null ? null : trim($card);
+
+        return ($card === null || $card === '') ? null : $card;
     }
 
     // 6. HAPUS DATA SISWA (ANTI-CRASH)

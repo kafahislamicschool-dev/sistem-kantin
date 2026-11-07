@@ -76,7 +76,7 @@
                                     <label class="block font-medium text-sm text-gray-700 mb-1">Kelas</label>
                                     <select name="class_id" class="w-full rounded-lg border-gray-300 focus:border-primary focus:ring focus:ring-primary focus:ring-opacity-50 transition shadow-sm bg-gray-50">
                                         @foreach($classes as $class)
-                                            <option value="{{ $class->id }}" {{ $student->class_id == $class->id ? 'selected' : '' }}>
+                                            <option value="{{ $class->id }}" {{ old('class_id', $student->class_id) == $class->id ? 'selected' : '' }}>
                                                 {{ $class->name }}
                                             </option>
                                         @endforeach
@@ -112,6 +112,10 @@
                                         </span>
                                         <input type="text" name="nfc_card_id" value="{{ old('nfc_card_id', $student->nfc_card_id) }}" class="rounded-none rounded-r-lg block w-full border-gray-300 focus:ring-primary focus:border-primary" placeholder="Scan kartu baru...">
                                     </div>
+                                    <p class="text-xs text-gray-400 mt-1">Satu kartu hanya untuk satu siswa. Kosongkan bila kartu dicabut.</p>
+                                    @error('nfc_card_id')
+                                        <p class="text-xs text-rose-600 font-medium mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
                             </div>
                         </div>
