@@ -68,7 +68,7 @@
                         <td class="number text-gray-500">Rp {{ number_format($prod['modal_per_item'], 0, ',', '.') }}</td>
                         <td class="number">Rp {{ number_format($prod['jual_per_item'], 0, ',', '.') }}</td>
                         <td class="number" style="color: #28a745;">+ Rp {{ number_format($prod['laba_per_item'], 0, ',', '.') }}</td>
-                        <td class="number" style="background: #e8f4f8; font-weight: bold; color: #1A9BD5;">Rp {{ number_format($prod['total_laba'], 0, ',', '.') }}</td>
+                        <td class="number" style="background: #e8f4f8; font-weight: bold; color: #1A9BD5;">Rp {{ number_format($prod['laba'], 0, ',', '.') }}</td>
                     </tr>
                 @empty
                     <tr>

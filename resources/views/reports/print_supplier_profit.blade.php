@@ -62,13 +62,22 @@
             </thead>
             <tbody>
                 @forelse ($products as $prod)
+                    @php
+                        $qty = (int) ($prod['qty'] ?? 0);
+                        $setoran = (float) ($prod['setoran'] ?? 0);
+                        $omset = (float) ($prod['omset'] ?? 0);
+                        $margin = (float) ($prod['margin'] ?? 0);
+                        $modalPerItem = $qty > 0 ? $setoran / $qty : 0;
+                        $jualPerItem = $qty > 0 ? $omset / $qty : 0;
+                        $marginPerItem = $qty > 0 ? $margin / $qty : 0;
+                    @endphp
                     <tr>
                         <td style="font-weight: bold; color: #333;">{{ $prod['name'] }}</td>
-                        <td style="text-align: center; font-weight: bold;">{{ $prod['qty'] }}</td>
-                        <td class="number text-gray-500">Rp {{ number_format($prod['harga_modal'], 0, ',', '.') }}</td>
-                        <td class="number">Rp {{ number_format($prod['harga_jual'], 0, ',', '.') }}</td>
-                        <td class="number" style="color: #28a745;">+ Rp {{ number_format($prod['laba_per_item'], 0, ',', '.') }}</td>
-                        <td class="number" style="background: #e8f4f8; font-weight: bold; color: #1A9BD5;">Rp {{ number_format($prod['total_laba'], 0, ',', '.') }}</td>
+                        <td style="text-align: center; font-weight: bold;">{{ $qty }}</td>
+                        <td class="number text-gray-500">Rp {{ number_format($modalPerItem, 0, ',', '.') }}</td>
+                        <td class="number">Rp {{ number_format($jualPerItem, 0, ',', '.') }}</td>
+                        <td class="number" style="color: #28a745;">+ Rp {{ number_format($marginPerItem, 0, ',', '.') }}</td>
+                        <td class="number" style="background: #e8f4f8; font-weight: bold; color: #1A9BD5;">Rp {{ number_format($margin, 0, ',', '.') }}</td>
                     </tr>
                 @empty
                     <tr>
@@ -94,6 +103,14 @@
             <div class="summary-row total">
                 <span>Laba Bersih Sekolah</span>
                 <span>Rp {{ number_format($totalLaba, 0, ',', '.') }}</span>
+            </div>
+            <div class="summary-row text-gray-500">
+                <span>Sudah Dibayar ke Supplier</span>
+                <span>Rp {{ number_format($totalPaid ?? 0, 0, ',', '.') }}</span>
+            </div>
+            <div class="summary-row">
+                <span>Masih Kurang</span>
+                <span>Rp {{ number_format($totalUnpaid ?? 0, 0, ',', '.') }}</span>
             </div>
         </div>
         <div class="clear"></div>

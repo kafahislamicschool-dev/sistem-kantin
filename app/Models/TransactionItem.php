@@ -30,6 +30,32 @@ class TransactionItem extends Model
     ];
 
     /**
+     * `settlement_id`, `settled_at`, dan `settled_by` sengaja TIDAK masuk
+     * `$fillable`: hanya SupplierSettlementService yang boleh menandai lunas.
+     * Kalau dimasukkan ke sini, satu request mentah bisa menandai utang
+     * supplier lunas tanpa tercatat sebagai pembayaran.
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_settled' => 'boolean',
+            'settled_at' => 'datetime',
+        ];
+    }
+
+    /** Pembayaran yang melunasi baris ini (null = belum dibayar). */
+    public function settlement()
+    {
+        return $this->belongsTo(SupplierSettlement::class, 'settlement_id');
+    }
+
+    /** Siapa yang menyerahkan uang untuk baris ini. */
+    public function settler()
+    {
+        return $this->belongsTo(User::class, 'settled_by');
+    }
+
+    /**
      * Relasi Balik ke Transaksi
      */
     public function transaction()

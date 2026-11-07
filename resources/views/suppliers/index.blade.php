@@ -95,12 +95,15 @@
                                         <div class="flex justify-end items-center gap-2">
                                             
                                             @if($supplier->total_unpaid > 0)
-                                                <button onclick="confirmSettle({{ $supplier->id }}, '{{ addslashes($supplier->name) }}', '{{ number_format($supplier->total_unpaid, 0, ',', '.') }}')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wide shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 mr-2 group-hover:-translate-y-0.5">
+                                                <button onclick="confirmSettle({{ $supplier->id }}, '{{ addslashes($supplier->name) }}', '{{ number_format($supplier->total_unpaid, 0, ',', '.') }}', '{{ $supplier->unpaid_period ? $supplier->unpaid_period[0]->format('d/m/Y') . ' - ' . $supplier->unpaid_period[1]->format('d/m/Y') : '-' }}', '{{ $supplier->unpaid_period ? $supplier->unpaid_period[0]->format('Y-m-d') : '' }}', '{{ $supplier->unpaid_period ? $supplier->unpaid_period[1]->format('Y-m-d') : '' }}')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wide shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 mr-2 group-hover:-translate-y-0.5">
                                                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
                                                     Bayar Mitra
                                                 </button>
                                                 <form id="settle-form-{{ $supplier->id }}" action="{{ route('suppliers.settle', $supplier->id) }}" method="POST" style="display: none;">
                                                     @csrf
+                                                    {{-- Periode ikut dikirim supaya yang dilunasi persis yang tertulis di layar, bukan semua utang sejak dulu. --}}
+                                                    <input type="hidden" name="start_date" value="{{ $supplier->unpaid_period ? $supplier->unpaid_period[0]->format('Y-m-d') : '' }}">
+                                                    <input type="hidden" name="end_date" value="{{ $supplier->unpaid_period ? $supplier->unpaid_period[1]->format('Y-m-d') : '' }}">
                                                 </form>
                                             @endif
 
@@ -194,10 +197,10 @@
         }
 
         // 2. Alert Konfirmasi Bayar Setoran
-        function confirmSettle(id, name, amount) {
+        function confirmSettle(id, name, amount, periodLabel, startDate, endDate) {
             Swal.fire({
                 title: 'Konfirmasi Pembayaran',
-                html: `<p class="text-sm text-gray-500 mb-2">Tandai uang sebesar <b class="text-emerald-600 text-lg">Rp ${amount}</b></p><p class="text-sm text-gray-500">telah diserahkan lunas kepada mitra <b class="text-gray-800">${name}</b>?</p>`,
+                html: `<p class="text-sm text-gray-500 mb-2">Tandai uang sebesar <b class="text-emerald-600 text-lg">Rp ${amount}</b></p><p class="text-sm text-gray-500 mb-2">telah diserahkan lunas kepada mitra <b class="text-gray-800">${name}</b>?</p><p class="text-xs text-gray-400">Periode nota: <b>${periodLabel}</b></p>`,
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonColor: '#10B981', // Emerald Tailwind

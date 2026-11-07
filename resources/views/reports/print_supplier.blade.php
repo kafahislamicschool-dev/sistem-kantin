@@ -85,6 +85,21 @@
 
         <div class="divider"></div>
 
+        {{-- Stempel status: tanpa ini, struk lama dan struk baru terlihat sama
+             padahal yang satu sudah dibayar dan yang satu belum. --}}
+        <div class="text-center" style="margin: 10px 0; padding: 8px; border: 2px solid #000;">
+            <div style="font-size: 15px; font-weight: bold; letter-spacing: 2px;">
+                {{ $totalBelumDibayar <= 0 ? 'LUNAS' : 'BELUM LUNAS' }}
+            </div>
+            @if($totalBelumDibayar > 0)
+                <div style="font-size: 11px; margin-top: 3px;">
+                    Sisa: Rp {{ number_format($totalBelumDibayar, 0, ',', '.') }}
+                </div>
+            @endif
+        </div>
+
+        <div class="divider"></div>
+
         <table>
             @forelse ($products as $prod)
                 <tr>
@@ -92,7 +107,7 @@
                 </tr>
                 <tr>
                     <td class="text-left" style="width: 15%;">{{ $prod['qty'] }}x</td>
-                    <td class="text-left">@ Rp {{ number_format($prod['setoran'] / $prod['qty'], 0, ',', '.') }}</td>
+                    <td class="text-left">@ Rp {{ number_format($prod['qty'] > 0 ? $prod['setoran'] / $prod['qty'] : 0, 0, ',', '.') }}</td>
                     <td class="text-right">Rp {{ number_format($prod['setoran'], 0, ',', '.') }}</td>
                 </tr>
             @empty
@@ -113,7 +128,30 @@
                 <td class="text-left font-bold" style="font-size: 16px; padding-top: 10px;">TOTAL SETOR</td>
                 <td class="text-right font-bold" style="font-size: 16px; padding-top: 10px;">Rp {{ number_format($totalSetoran, 0, ',', '.') }}</td>
             </tr>
+            <tr>
+                <td class="text-left">Sudah Dibayar</td>
+                <td class="text-right">Rp {{ number_format($totalSudahDibayar, 0, ',', '.') }}</td>
+            </tr>
+            <tr>
+                <td class="text-left font-bold">Masih Kurang</td>
+                <td class="text-right font-bold">Rp {{ number_format($totalBelumDibayar, 0, ',', '.') }}</td>
+            </tr>
         </table>
+
+        @if($settlements->isNotEmpty())
+            <div class="divider"></div>
+            <div class="font-bold" style="margin-bottom: 4px;">Riwayat Pembayaran</div>
+            @foreach($settlements as $s)
+                <div style="font-size: 10px; margin-bottom: 4px;">
+                    {{ $s->settled_at ? $s->settled_at->format('d/m/y H:i') : '-' }}
+                    &middot; Rp {{ number_format((float) $s->amount, 0, ',', '.') }}
+                    &middot; {{ $s->settled_by_name ?: 'Admin' }}
+                    @if($s->note)
+                        <br><span style="font-size: 9px;">{{ $s->note }}</span>
+                    @endif
+                </div>
+            @endforeach
+        @endif
 
         <div class="divider"></div>
 

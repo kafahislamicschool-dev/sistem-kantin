@@ -110,6 +110,7 @@ Route::middleware('auth')->group(function () {
         Route::prefix('reports')->name('reports.')->group(function () {
             Route::get('profit', [ReportController::class, 'profit'])->name('profit');
             Route::get('school/profit/print', [ReportController::class, 'printSchoolProfit'])->name('print_school_profit');
+            Route::get('suppliers/print', [ReportController::class, 'printSuppliers'])->name('print_suppliers');
             Route::get('supplier/{id}/print', [ReportController::class, 'printSupplier'])->name('print_supplier');
             Route::get('supplier/{id}/profit/print', [ReportController::class, 'printSupplierProfit'])->name('print_supplier_profit');
         });

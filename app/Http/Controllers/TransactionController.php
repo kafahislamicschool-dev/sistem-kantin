@@ -44,18 +44,46 @@ class TransactionController extends Controller
     }
 
     // METHOD BARU: EXPORT
+    /**
+     * EXPORT RINCIAN PEMBELIAN (XLSX / CSV).
+     *
+     * Isinya sengaja disamakan dengan tabel di layar: satu baris per NOTA,
+     * dengan kolom Subtotal Pembelian = total_amount nota (uang kotor), dan
+     * baris TOTAL PEMASUKAN KOTOR di paling bawah.
+     *
+     * Rincian per barang / modal / laba / setoran supplier TIDAK diambil di
+     * sini karena sudah punya halaman sendiri (Laporan Laba Rugi).
+     */
     public function export(Request $request)
     {
         $startDate = $request->input('start_date', now()->format('Y-m-d'));
         $endDate = $request->input('end_date', now()->format('Y-m-d'));
-        $format = $request->input('format', 'xlsx');
+        $format = strtolower((string) $request->input('format', 'xlsx'));
 
-        $fileName = 'Laporan-Transaksi-' . $startDate . '-sampai-' . $endDate;
+        $transactions = Transaction::with(['student.schoolClass', 'cashier'])
+            ->whereDate('created_at', '>=', $startDate)
+            ->whereDate('created_at', '<=', $endDate)
+            ->where('status', 'success')
+            ->orderBy('created_at')
+            ->get();
 
-        if ($format == 'csv') {
-            return Excel::download(new TransactionExport($startDate, $endDate), $fileName . '.csv', \Maatwebsite\Excel\Excel::CSV);
+        $periodLabel = Carbon::parse($startDate)->format('d-m-Y')
+            . ' s/d '
+            . Carbon::parse($endDate)->format('d-m-Y');
+
+        $fileName = 'Rincian-Pembelian-' . Carbon::parse($startDate)->format('Y-m-d')
+            . '-sd-' . Carbon::parse($endDate)->format('Y-m-d');
+
+        $export = new TransactionExport($transactions, $periodLabel);
+
+        if ($format === 'csv') {
+            return Excel::download(
+                new TransactionExport($transactions, $periodLabel, true),
+                $fileName . '.csv',
+                \Maatwebsite\Excel\Excel::CSV
+            );
         }
 
-        return Excel::download(new TransactionExport($startDate, $endDate), $fileName . '.xlsx');
+        return Excel::download($export, $fileName . '.xlsx', \Maatwebsite\Excel\Excel::XLSX);
     }
 }

@@ -12,4 +12,10 @@ class Supplier extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    /** Riwayat pembayaran (setoran) ke supplier ini, terbaru dulu. */
+    public function settlements()
+    {
+        return $this->hasMany(SupplierSettlement::class)->latest('created_at');
+    }
 }
