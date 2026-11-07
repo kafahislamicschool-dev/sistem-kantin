@@ -541,10 +541,12 @@ class FlipTopupService
             }
 
             // Anti-replay: satu transaksi Flip hanya boleh mengkredit satu order.
+            // Dicocokkan ke kolom khusus gateway_trx_id, bukan pola teks di
+            // review_note (teks bebas bisa berubah kapan saja).
             if ($trxId !== '') {
                 $used = Topup::where('payment_method', self::METHOD)
-                    ->where('status', Topup::STATUS_SUCCESS)
-                    ->where('review_note', 'like', '%trx:' . $trxId . '%')
+                    ->where('gateway_trx_id', $trxId)
+                    ->where('id', '!=', $locked->id)
                     ->exists();
 
                 if ($used) {
@@ -566,8 +568,12 @@ class FlipTopupService
             $amount = (float) $locked->amount;
             $newBalance = $oldBalance + $amount;
 
+            $paidAt = now();
+
             $locked->status = Topup::STATUS_SUCCESS;
-            $locked->reviewed_at = now();
+            $locked->paid_at = $paidAt;
+            $locked->gateway_trx_id = $trxId !== '' ? $trxId : $locked->gateway_trx_id;
+            $locked->reviewed_at = $paidAt;
             $locked->review_note = ($lateExpired ? 'Pembayaran TELAT setelah kedaluwarsa' : 'Pembayaran Flip terverifikasi')
                 . ($trxId !== '' ? ' (trx:' . $trxId . ')' : '');
             $locked->save();

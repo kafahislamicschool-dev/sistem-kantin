@@ -44,9 +44,14 @@ class ManualTopupService
 
             // Update topup lebih dulu — status 'success' hanya bisa dicapai
             // oleh satu request karena baris terkunci.
+            $approvedAt = now();
+
             $locked->status = Topup::STATUS_SUCCESS;
+            // paid_at = waktu saldo benar-benar masuk (sama untuk semua metode),
+            // supaya laporan keuangan tidak perlu tahu bedanya manual vs gateway.
+            $locked->paid_at = $approvedAt;
             $locked->reviewed_by = $actorId;
-            $locked->reviewed_at = now();
+            $locked->reviewed_at = $approvedAt;
             $locked->review_note = 'Topup Manual disetujui Admin';
             $locked->save();
 

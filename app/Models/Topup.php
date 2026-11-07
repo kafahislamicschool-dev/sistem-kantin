@@ -29,11 +29,16 @@ class Topup extends Model
         'reviewed_by',
         'reviewed_at',
         'review_note',
+        // Jejak pembayaran gateway. Hanya diisi server (service gateway),
+        // tidak pernah dari request user.
+        'paid_at',
+        'gateway_trx_id',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'reviewed_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
 
     public const STATUS_PENDING = 'pending';
