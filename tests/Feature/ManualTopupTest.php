@@ -213,7 +213,7 @@ test('admin menyetujui topup manual menambah saldo dan mencatat wallet log', fun
         ->and((float) $log->amount)->toBe(50000.0)
         ->and((float) $log->last_balance)->toBe(10000.0)
         ->and((float) $log->new_balance)->toBe(60000.0)
-        ->and($log->description)->toBe('Topup Manual disetujui Admin');
+        ->and($log->description)->toBe('Topup Manual disetujui Admin (Order: '.$topup->order_id.')');
 });
 
 test('menyetujui dua kali tidak menambah saldo dua kali (idempotent)', function () {
