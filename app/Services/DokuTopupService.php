@@ -193,7 +193,10 @@ class DokuTopupService
                 // batas 64 / 30 untuk channel kartu kredit, dan tanpa simbol).
                 'invoice_number' => (string) $topup->order_id,
                 'currency' => 'IDR',
-                'callback_url' => (string) config('kantin.doku.callback_url'),
+                // Browser user diarahkan pulang ke halaman web riwayat,
+                // BUKAN ke endpoint webhook API (callback_url adalah redirect,
+                // bukan notification — notification dikirim server-ke-server).
+                'callback_url' => (string) config('kantin.doku.redirect_url'),
                 'callback_url_cancel' => (string) config('kantin.doku.cancel_url'),
                 'callback_url_result' => (string) config('kantin.doku.redirect_url'),
             ],
