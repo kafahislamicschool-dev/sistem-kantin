@@ -64,7 +64,7 @@ class ManualTopupService
                 'amount' => $amount,
                 'last_balance' => $lastBalance,
                 'new_balance' => $newBalance,
-                'description' => 'Topup Manual disetujui Admin',
+                'description' => 'Topup Manual disetujui Admin (Order: '.$locked->order_id.')',
             ]);
 
             $this->logActivity('TOPUP_APPROVED', $locked, $actorId, [
