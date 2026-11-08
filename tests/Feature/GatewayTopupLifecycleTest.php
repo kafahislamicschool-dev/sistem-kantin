@@ -202,7 +202,9 @@ class GatewayTopupLifecycleTest extends TestCase
     public function test_command_tidak_menyentuh_tagihan_yang_masih_baru(): void
     {
         $student = $this->siswa();
-        $baru = $this->topup($student, 'flip', Topup::STATUS_PENDING, now()->subHours(2)->toDateTimeString());
+        // Aturan 60 menit (disamakan dengan masa berlaku VA/QRIS Doku):
+        // tagihan umur 30 menit masih berlaku, tidak boleh ditutup.
+        $baru = $this->topup($student, 'flip', Topup::STATUS_PENDING, now()->subMinutes(30)->toDateTimeString());
 
         Artisan::call('kantin:expire-gateway-topups');
 
