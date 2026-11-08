@@ -16,7 +16,7 @@ class Topup extends Model
         'user_id',    // Opsional, kalau lu pake ini di fitur topup manual kemarin
         'amount',
         'order_id',
-        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'flip' | 'doku'
+        'payment_method', // PORTAL ORANG TUA (Fase 3): 'pending_manual' | 'doku'
         'status',
         'payment_url',
         'gateway_session_id',
@@ -57,7 +57,7 @@ class Topup extends Model
     public const MANUAL_METHOD = 'pending_manual';
 
     /** Metode yang saldonya masuk OTOMATIS dari callback gateway. */
-    public const GATEWAY_METHODS = ['flip', 'doku'];
+    public const GATEWAY_METHODS = ['doku'];
 
     /**
      * Batas panjang order_id menurut dokumentasi ESPAY.
@@ -217,10 +217,10 @@ class Topup extends Model
      * pernah ikut, apa pun umurnya.
      *
      * CATATAN: baris pending yang tidak pernah dibuka di halaman bayar memang
-     * tidak akan pernah dibayar (link Flip pun punya expired_date sendiri),
+     * tidak akan pernah dibayar (link gateway pun punya expired_date sendiri),
      * jadi menutupnya benar. Bila ortu tetap membayar setelah baris ditutup,
-     * callback Flip mengirim transaksi terverifikasi dan kredit tetap masuk
-     * lewat jalur "pembayaran telat" di FlipTopupService.
+     * callback gateway mengirim transaksi terverifikasi dan kredit tetap masuk
+     * lewat jalur "pembayaran telat" di layanan gateway.
      */
     public function scopeOverdueGateway(\Illuminate\Database\Eloquent\Builder $query)
     {

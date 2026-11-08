@@ -253,7 +253,6 @@
                                         @php
                                             $methodLabel = match($topup->payment_method) {
                                                 'pending_manual' => 'Transfer Manual',
-                                                'flip' => 'Flip',
                                                 'doku' => 'Doku',
                                                 default => ucfirst((string) $topup->payment_method),
                                             };

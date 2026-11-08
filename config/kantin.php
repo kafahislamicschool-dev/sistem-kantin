@@ -15,45 +15,15 @@
 
 return [
 
-    // Payment gateway FLIP for Business (Accept Payment — Redirection v3).
-    // Menggantikan Espay & iPaymu secara PERMANEN (keputusan 2026-10-26).
-    //
-    // SEC (fail-closed): bila secret_key ATAU validation_token kosong, pembayaran
-    // online dinonaktifkan dan SEMUA callback ditolak — tidak ada kredit saldo.
-    //
-    // Catatan implementasi:
-    //  - Auth API  : header `Authorization: Basic base64(secret_key . ':')`
-    //                (dasar, BUKAN signature — tidak ada HMAC di Flip).
-    //  - Callback  : Flip TIDAK menandatangani body. Satu-satunya bukti adalah
-    //                `validation_token` statis di header yang dibandingkan
-    //                hash_equals, LALU nominal & status DI-RE-VERIFIKASI ke API
-    //                Flip (GET /v3/pwf/{bill_id}/payment) sebelum saldo dikredit.
-    //  - ID        : link_id/bill_link_id akan jadi 19 digit (per 10 Apr 2026) →
-    //                SELALU diperlakukan sebagai string, disimpan di VARCHAR.
-    'flip' => [
-        'secret_key' => env('FLIP_SECRET_KEY'),
-        'validation_token' => env('FLIP_VALIDATION_TOKEN'),
-        // Staging Flip memakai domain berbeda dari production; URL-nya diberikan
-        // oleh PIC Flip (tidak dipublikasikan di dokumentasi).
-        'base_url' => env('FLIP_BASE_URL', 'https://bigflip.id/big_api'),
-        'is_staging' => env('FLIP_IS_STAGING', true),
-        // Company ID merchant (Dashboard Flip → Manage API). Dipakai untuk
-        // memvalidasi `company_id` pada callback. Bila KOSONG, pemeriksaan itu
-        // tidak dapat dijalankan — dan itu dicatat di log, bukan dilewati diam-diam.
-        // Tidak diisi = integrasi tetap jalan (callback v3 tidak selalu
-        // mengirim company_id), namun pertahanan lapis pertama jadi nonaktif.
-        'company_id' => env('FLIP_COMPANY_ID'),
-        // URL publik callback (didaftarkan ke PIC Flip untuk environment staging).
-        'callback_url' => env('FLIP_CALLBACK_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/api/topup/flip/notification'),
-        'redirect_url' => env('FLIP_REDIRECT_URL', env('APP_URL', 'https://kantin.kaffahislamicschool.sch.id') . '/parent/topup/riwayat'),
-        'title' => env('FLIP_TITLE', 'Top Up Saldo Kantin Kaffah'),
-        'sender_name' => env('FLIP_SENDER_NAME', 'Kantin Kaffah Islamic School'),
-    ],
-
     // Payment gateway DOKU (DOKU Checkout — non-SNAP).
     //
-    // Ditambahkan 2026-11-07 sebagai gateway KEDUA di bawah Flip. Alur uangnya
-    // SAMA dengan Flip: ortu diarahkan ke halaman bayar DOKU, lalu DOKU
+    // Satu-satunya gateway online. Flip for Business DIHAPUS PERMANEN
+    // (keputusan 2026-11-08): status akun & kredensial tidak jelas, dan tidak
+    // ada satu pun transaksi Flip yang pernah tercatat di database. Kode lama
+    // tetap bisa dipulihkan dari riwayat git bila suatu hari dibutuhkan.
+    //
+    //
+    // Ortu diarahkan ke halaman bayar DOKU, lalu DOKU
     // mengirim HTTP notification ke /api/topup/doku/notification dan saldo
     // dikredit otomatis setelah TERVERIFIKASI.
     //
@@ -85,7 +55,7 @@ return [
         // Ini masa hidup HALAMAN BAYAR, bukan masa berlaku tagihan internal.
         // Bila ortu membayar setelah tagihan internal ditutup (expired), uang
         // tetap masuk setelah Check Status membuktikannya — dicatat sebagai
-        // pembayaran telat, persis seperti Flip.
+        // pembayaran telat.
         'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 60),
         // Verifikasi signature pada HTTP notification (pertahanan lapis 1).
         // Default AKTIF. Bila format signature notifikasi DOKU ternyata

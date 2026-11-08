@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
-use App\Services\FlipTopupService;
 use App\Services\DokuTopupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -123,7 +122,6 @@ class ParentDashboardController extends Controller
 
         return view('parent.topup', [
             'student' => $student,
-            'flipAvailable' => app(FlipTopupService::class)->available(),
             'dokuAvailable' => app(DokuTopupService::class)->available(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
@@ -141,7 +139,7 @@ class ParentDashboardController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
-            'method' => ['required', 'in:pending_manual,flip,doku'],
+            'method' => ['required', 'in:pending_manual,doku'],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
@@ -218,8 +216,7 @@ class ParentDashboardController extends Controller
         }
 
         // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
-        // Dicek PER GATEWAY yang dipilih, supaya Flip yang mati tidak ikut
-        // mematikan Doku (dan sebaliknya).
+        // Dicek PER GATEWAY yang dipilih (semua metode punya ketersediaan sendiri).
         $gateway = $this->gatewayService($validated['method']);
 
         if ($gateway !== null && ! $gateway->available()) {
@@ -229,7 +226,7 @@ class ParentDashboardController extends Controller
         // Buat permintaan topup berstatus pending. Saldo TIDAK bertambah di sini;
         // penambahan saldo hanya dilakukan admin/kasir saat approve (atau callback
         // gateway bila key dikonfigurasi).
-        // order_id wajib <= 20 karakter (aman untuk semua gateway & reference_id Flip).
+        // order_id wajib <= 20 karakter (aman untuk semua gateway).
         $orderId = \App\Models\Topup::generateOrderId((int) $student->id);
 
         $topup = new Topup();
@@ -314,7 +311,7 @@ class ParentDashboardController extends Controller
         // Tagihan lama (dibuat sebelum kolom payment_url ada) tidak punya
         // tautan tersimpan. Daripada menyuruh ortu menunggu 24 jam lalu
         // membuang tagihannya, kita BANGKITKAN ULANG tautannya:
-        // Flip: minta bill link baru untuk reference_id yang SAMA (order_id).
+        // Gateway: minta sesi bayar baru untuk order_id yang SAMA.
         // reference_id tetap order_id, jadi callback & anti-replay tetap
         // mengenali tagihan ini — saldo tidak bisa masuk dua kali.
         if (! $topup->canResumePayment()) {
@@ -337,7 +334,7 @@ class ParentDashboardController extends Controller
             $topup->refresh();
         }
 
-        // Flip selalu redirect keluar ke halaman checkout-nya.
+        // Gateway selalu redirect keluar ke halaman checkout-nya.
         return redirect()->away($topup->payment_url);
     }
 
@@ -395,10 +392,9 @@ class ParentDashboardController extends Controller
      * berikutnya tidak perlu menyentuh tiga blok kode yang berbeda (submit,
      * resume, dan rebuild) dan tidak ada yang tertinggal.
      */
-    private function gatewayService(string $method): FlipTopupService|DokuTopupService|null
+    private function gatewayService(string $method): DokuTopupService|null
     {
         return match ($method) {
-            FlipTopupService::METHOD => app(FlipTopupService::class),
             DokuTopupService::METHOD => app(DokuTopupService::class),
             default => null,
         };
@@ -620,14 +616,14 @@ class ParentDashboardController extends Controller
     }
 
     /**
-     * Pembayaran online tersedia hanya bila kredensial Flip terisi lengkap.
+     * Pembayaran online tersedia hanya bila kredensial Doku terisi lengkap.
      *
-     * Flip butuh DUA nilai: secret_key (Basic auth API) dan validation_token
-     * (verifikasi callback). Bila salah satu kosong, alur bayar akan berakhir
-     * dengan tagihan yang tidak pernah bisa dikredit — jadi dinonaktifkan.
+     * Doku butuh client_id dan secret_key (signature + Check Status). Bila salah
+     * satu kosong, alur bayar akan berakhir dengan tagihan yang tidak pernah
+     * bisa dikredit — jadi dinonaktifkan (fail-closed).
      */
     private function onlinePaymentAvailable(): bool
     {
-        return app(FlipTopupService::class)->available();
+        return app(DokuTopupService::class)->available();
     }
 }

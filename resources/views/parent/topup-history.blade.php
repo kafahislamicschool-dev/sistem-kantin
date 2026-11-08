@@ -72,7 +72,7 @@
             {{-- INFORMASI CARA BAYAR per metode (tanpa tombol aksi admin). --}}
             @if($topup->isGateway())
                 <p class="mt-2 text-[11px] text-gray-400 font-medium">
-                    Pembayaran online Flip
+                    Pembayaran online {{ strtoupper((string) $topup->payment_method) }}
                     &middot; saldo masuk otomatis, tidak perlu konfirmasi ke admin.
                 </p>
             @endif

@@ -16,7 +16,7 @@ use Tests\TestCase;
  * Tiga aturan bisnis yang dikunci di sini:
  *
  *  1. KUNCI PER-METODE — tagihan gateway hanya mengunci DIRINYA SENDIRI.
- *     Tagihan Flip menggantung TIDAK boleh memblokir topup Manual.
+ *     Tagihan gateway menggantung TIDAK boleh memblokir topup Manual.
  *     Manual adalah jalur terakhir saat ortu salah input di gateway.
  *
  *  2. BATAS MANUAL — maksimal N (default 3) pengajuan manual per 24 jam.
@@ -34,17 +34,20 @@ class ParentTopupMethodIsolationTest extends TestCase
     {
         parent::setUp();
 
-        // Test TIDAK boleh menyentuh API Flip sungguhan. Kredensial dummy hanya
+        // Test TIDAK boleh menyentuh API Doku sungguhan. Kredensial dummy hanya
         // dipakai agar jalur gateway dianggap tersedia; semua HTTP di-fake.
         config([
-            'kantin.flip.secret_key' => 'test-secret',
-            'kantin.flip.validation_token' => 'test-token',
+            'kantin.doku.client_id' => 'test-client',
+            'kantin.doku.secret_key' => 'test-secret',
         ]);
 
         Http::fake([
-            '*/v3/pwf/bill*' => Http::response([
-                'link_id' => '1234567890123456789',
-                'link_url' => 'https://bigflip.id/big_link/1234567890123456789',
+            '*/checkout/v1/payment' => Http::response([
+                'response' => [
+                    'order' => ['invoice_number' => 'INV-TEST'],
+                    'payment' => ['url' => 'https://staging.doku.com/checkout-link-v2/test'],
+                    'payment_gateway' => ['payment_channel' => 'VA'],
+                ],
             ], 200),
         ]);
     }
@@ -91,10 +94,10 @@ class ParentTopupMethodIsolationTest extends TestCase
     // 1. KUNCI PER-METODE
     // -----------------------------------------------------------------------
 
-    public function test_tagihan_flip_menggantung_tidak_memblokir_topup_manual(): void
+    public function test_tagihan_doku_menggantung_tidak_memblokir_topup_manual(): void
     {
         [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'flip');
+        $this->topup($siswa, $ortu, 'doku');
 
         $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
             'amount' => 50000,
@@ -115,31 +118,31 @@ class ParentTopupMethodIsolationTest extends TestCase
     public function test_tagihan_gateway_yang_sama_tetap_dikunci(): void
     {
         [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'flip');
+        $this->topup($siswa, $ortu, 'doku');
 
         $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
             'amount' => 75000,
-            'method' => 'flip',
+            'method' => 'doku',
         ]);
 
         // Gateway yang sama HARUS ditolak (anti dobel-bayar).
         $response->assertRedirect(route('parent.topup.history'));
         $response->assertSessionHas('error');
 
-        // Tidak ada tagihan Flip kedua.
+        // Tidak ada tagihan gateway kedua.
         $this->assertSame(1, Topup::where('student_id', $siswa->id)
-            ->where('payment_method', 'flip')
+            ->where('payment_method', 'doku')
             ->count());
     }
 
     public function test_pesan_penolakan_menyebut_metode_alternatif(): void
     {
         [$ortu, $siswa] = $this->ortuDenganAnak();
-        $this->topup($siswa, $ortu, 'flip');
+        $this->topup($siswa, $ortu, 'doku');
 
         $response = $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
             'amount' => 75000,
-            'method' => 'flip',
+            'method' => 'doku',
         ]);
 
         $pesan = (string) session('error');
@@ -204,12 +207,12 @@ class ParentTopupMethodIsolationTest extends TestCase
         [$ortuB, $siswaB] = $this->ortuDenganAnak();
 
         // Ortu B punya tagihan iPaymu menggantung.
-        $this->topup($siswaB, $ortuB, 'flip');
+        $this->topup($siswaB, $ortuB, 'doku');
 
         // Ortu A tetap bisa membuat tagihan iPaymu untuk anaknya sendiri.
         $r = $this->actingAs($ortuA)->post(route('parent.topup.submit', $siswaA), [
             'amount' => 50000,
-            'method' => 'flip',
+            'method' => 'doku',
         ]);
 
         $r->assertSessionMissing('error');
