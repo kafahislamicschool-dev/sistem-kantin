@@ -5,7 +5,7 @@
     </a>
 
     <form method="POST" action="{{ route('parent.topup.submit', $student) }}" class="space-y-4"
-          x-data="{ amount: '', method: '{{ $allowedMethods[0] ?? 'pending_manual' }}' }">
+          x-data="{ amount: '', method: '{{ $allowedMethods[0] ?? '' }}' }">
         @csrf
 
         {{-- Info anak & saldo saat ini --}}
@@ -45,6 +45,14 @@
         <div>
             <span class="block text-sm font-bold text-gray-700 mb-2">Metode Pembayaran</span>
 
+            @if(empty($allowedMethods))
+                {{-- Tidak ada satu pun metode aktif. Jangan tampilkan pilihan palsu:
+                     beri tahu apa adanya. --}}
+                <div class="flex items-start gap-2 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold leading-relaxed">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                    <span>Belum ada metode pembayaran yang diaktifkan admin. Silakan hubungi admin sekolah untuk mengaktifkan metode topup.</span>
+                </div>
+            @else
             {{-- Daftar metode berasal dari controller (`$allowedMethods`), BUKAN ditulis
                  di sini. Metode yang dimatikan admin tidak pernah sampai ke markup,
                  jadi ortu tidak bisa memilih (atau melihat) metode yang mati. --}}
@@ -77,14 +85,16 @@
                 @endif
             @endforeach
 
-            {{-- Bila gateway online sedang tidak bisa dipakai, JELASKAN alasannya.
-                 Pesan ini hanya muncul kalau metodenya memang tidak ada di daftar,
-                 supaya ortu tahu kenapa pilihannya berkurang. --}}
-            @if(! in_array(\App\Support\PaymentMethod::DOKU, $allowedMethods, true))
+            {{-- Bila Doku AKTIF menurut admin tapi belum siap secara teknis
+                 (kredensial kosong), jelaskan alasannya. Bila Doku memang
+                 dimatikan admin, tidak perlu pesan apa pun — itu keputusan admin. --}}
+            @if(\App\Support\PaymentMethod::isEnabled(\App\Support\PaymentMethod::DOKU)
+                && ! in_array(\App\Support\PaymentMethod::DOKU, $allowedMethods, true))
                 <div class="mt-2 flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
                     <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                    <span>Pembayaran online sedang tidak tersedia. Silakan gunakan topup manual.</span>
+                    <span>Pembayaran online sedang tidak tersedia. Silakan gunakan metode lain.</span>
                 </div>
+            @endif
             @endif
         </div>
 
@@ -94,7 +104,8 @@
             <span class="font-black text-lg tabular-nums text-gray-900" x-text="'Rp ' + (amount ? Number(amount).toLocaleString('id-ID') : '0')"></span>
         </div>
 
-        <button type="submit" class="tap w-full py-3.5 rounded-2xl bg-[#1A9BD5] hover:bg-[#1585b8] text-white font-black text-base shadow-lg active:scale-[0.98] transition">
+        <button type="submit" @disabled(empty($allowedMethods))
+                class="tap w-full py-3.5 rounded-2xl bg-[#1A9BD5] hover:bg-[#1585b8] text-white font-black text-base shadow-lg active:scale-[0.98] transition disabled:opacity-50 disabled:cursor-not-allowed">
             Kirim Permintaan Topup
         </button>
 

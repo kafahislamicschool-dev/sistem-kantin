@@ -665,22 +665,21 @@ class ParentDashboardController extends Controller
      *     tanpa itu halaman bayar tidak bisa dibuat dan tagihan akan
      *     menggantung. Transfer manual tidak butuh kredensial apa pun.
      *
-     * Kalau hasilnya kosong (mis. semua gateway dimatikan admin), MANUAL
-     * selalu tersedia karena tidak pernah bisa dimatikan — lihat
-     * PaymentMethod::ALWAYS_ON.
+     * Kalau hasilnya kosong (semua metode dimatikan admin), daftar ini
+     * KOSONG — portal menampilkan "belum ada metode pembayaran aktif".
+     * Sengaja tidak ada fallback ke transfer manual: menyalakan metode yang
+     * sudah dimatikan admin berarti melanggar toggle itu sendiri.
      *
      * @return list<string>
      */
     private function allowedTopupMethods(): array
     {
-        $methods = array_values(array_filter(
+        return array_values(array_filter(
             PaymentMethod::enabled(),
             fn (string $method) => match ($method) {
                 DokuTopupService::METHOD => $this->onlinePaymentAvailable(),
-                default => true, // mis. transfer manual: tanpa syarat teknis
+                default => true, // transfer manual: tanpa syarat teknis
             }
         ));
-
-        return $methods === [] ? [PaymentMethod::MANUAL] : $methods;
     }
 }

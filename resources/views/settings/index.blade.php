@@ -137,22 +137,20 @@
                                 <div class="space-y-3">
                                     @foreach(\App\Support\PaymentMethod::all() as $methodKey)
                                         @php
-                                            $isAlwaysOn = ! \App\Support\PaymentMethod::canBeDisabled($methodKey);
-                                            $isActive   = in_array($methodKey, $activeMethods, true);
+                                            $isActive = in_array($methodKey, $activeMethods, true);
                                         @endphp
-                                        <label class="flex items-start gap-3 p-4 rounded-2xl border-2 transition {{ $isAlwaysOn ? 'border-emerald-200 bg-white/70 cursor-not-allowed' : 'border-gray-200 bg-white cursor-pointer hover:border-emerald-400' }}">
+                                        <label class="flex items-start gap-3 p-4 rounded-2xl border-2 bg-white border-gray-200 cursor-pointer hover:border-emerald-400 transition">
                                             <input type="checkbox"
                                                    name="enabled_methods[]"
                                                    value="{{ $methodKey }}"
-                                                   @checked($isActive || $isAlwaysOn)
-                                                   @disabled($isAlwaysOn)
+                                                   @checked($isActive)
                                                    class="mt-0.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500">
                                             <span class="min-w-0">
                                                 <span class="flex flex-wrap items-center gap-2">
                                                     <span class="font-black text-sm text-gray-900">{{ \App\Support\PaymentMethod::label($methodKey) }}</span>
-                                                    @if($isAlwaysOn)
-                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-700 uppercase tracking-wide">Selalu Aktif</span>
-                                                    @endif
+                                                    @unless($isActive)
+                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-gray-100 text-gray-500 uppercase tracking-wide">Nonaktif</span>
+                                                    @endunless
                                                 </span>
                                                 <span class="block text-xs text-gray-500 font-medium mt-1 leading-relaxed">
                                                     {{ \App\Support\PaymentMethod::DESCRIPTIONS[$methodKey] ?? '' }}
@@ -162,16 +160,9 @@
                                     @endforeach
                                 </div>
 
-                                {{-- Metode selalu aktif dikirim sebagai hidden input: kalau
-                                     hanya mengandalkan checkbox disabled, browser TIDAK
-                                     mengirim nilainya sama sekali. --}}
-                                @foreach(\App\Support\PaymentMethod::ALWAYS_ON as $alwaysOnMethod)
-                                    <input type="hidden" name="enabled_methods[]" value="{{ $alwaysOnMethod }}">
-                                @endforeach
-
                                 <div class="flex items-start gap-2 p-3 rounded-2xl bg-white border border-emerald-100 text-emerald-800 text-[11px] font-semibold leading-relaxed">
                                     <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                    <span>Minimal satu metode harus aktif. Kredensial gateway tidak dihapus saat metode dinonaktifkan — cukup centang lagi untuk mengaktifkannya kembali.</span>
+                                    <span>Minimal satu metode harus aktif — sistem akan menolak penyimpanan bila semua dikosongkan. Metode yang dinonaktifkan tidak tampil di portal orang tua dan permintaannya ditolak server. Kredensial gateway tidak dihapus, jadi cukup centang lagi untuk mengaktifkannya kembali.</span>
                                 </div>
                             </div>
 

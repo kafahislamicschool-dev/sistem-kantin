@@ -24,24 +24,33 @@ use App\Models\Topup;
  *
  * ATURAN TOGGLE (keputusan 2026-11-08)
  * ------------------------------------
- * Admin bisa mematikan metode dari menu Setting. Toggle adalah PENENTU TUNGGAL:
- *  - AKTIF   -> tampil di portal ortu DAN boleh dipanggil (termasuk via curl).
+ * Admin bisa menghidup-matikan SETIAP metode dari menu Setting — termasuk
+ * transfer manual. Tidak ada metode yang dikecualikan.
+ *
+ * Toggle adalah PENENTU TUNGGAL:
+ *  - AKTIF    -> tampil di portal ortu DAN boleh dipanggil (termasuk via curl).
  *  - NONAKTIF -> tidak ditampilkan DAN permintaannya DITOLAK server.
+ *
  * Kredensial gateway (client_id/secret_key Doku) TIDAK dihapus saat metode
  * dimatikan — yang dimatikan hanya pemanggilannya. Karena itu toggle
  * didahulukan sebelum pemeriksaan `available()`: metode yang kembali
  * diaktifkan langsung bisa dipakai lagi tanpa mengisi ulang kredensial.
  *
- * MINIMAL SATU METODE HARUS AKTIF. Larangan "semua mati" ditegakkan di dua
- * lapis: form admin menolak (validasi) dan `isEnabled()` mengembalikan true
- * paksa bila datanya ternyata kosong — supaya admin yang salah edit atau
- * baris setting yang terhapus tidak membuat portal ortu buntu total.
+ * MINIMAL SATU METODE HARUS AKTIF (tidak boleh semua mati). Larangan ini
+ * ditegakkan di SERVER saat menyimpan (SettingController), bukan hanya dengan
+ * men-disable checkbox di browser — request bisa dipalsukan.
+ *
+ * PENTING: TIDAK ADA FALLBACK DIAM-DIAM. Bila data setting ternyata memuat
+ * semua metode nonaktif (mis. hasil sunting manual database), `enabled()`
+ * mengembalikan daftar kosong dan portal menampilkan "belum ada metode
+ * pembayaran aktif". Sistem TIDAK boleh menyalakan salah satu metode sendiri,
+ * karena itu berarti melanggar kehendak admin yang sudah mematikannya.
  *
  * DIMANA SAJA KELAS INI WAJIB DIPAKAI
  * -----------------------------------
  *  - validasi & cabang metode di ParentDashboardController::submitTopup()
  *  - pemilihan radio button di resources/views/parent/topup.blade.php
- *  - penolakan API (TopupApiController) dan FormRequest/middleware
+ *  - penolakan API (TopupApiController)
  *  - label metode di halaman admin
  * Jangan menulis daftar metode sendiri di tempat lain.
  */
@@ -55,23 +64,10 @@ final class PaymentMethod
 
     /**
      * URUTAN DI SINI = URUTAN TAMPIL di portal ortu dan di menu Setting.
-     * Manual ditaruh pertama karena selalu tersedia (tanpa kredensial pihak
-     * ketiga) dan tidak pernah bisa dimatikan.
      */
     public const METHOD_KEYS = [
         self::MANUAL,
         self::DOKU,
-    ];
-
-    /**
-     * Metode yang TIDAK BOLEH dimatikan, apa pun isi setting-nya.
-     *
-     * Manual adalah jalur terakhir ortu saat gateway bermasalah (mis. Doku
-     * gangguan atau kredensial belum siap). Mematikannya berarti tidak ada
-     * jalan sama sekali untuk mengisi saldo.
-     */
-    public const ALWAYS_ON = [
-        self::MANUAL,
     ];
 
     /**
@@ -89,7 +85,7 @@ final class PaymentMethod
      * Keterangan singkat yang ditampilkan di menu Setting admin.
      */
     public const DESCRIPTIONS = [
-        self::MANUAL => 'Ortu transfer ke rekening sekolah lalu kirim bukti WhatsApp. Saldo masuk setelah disetujui admin/kasir. Tidak butuh kredensial pihak ketiga, jadi selalu bisa dipakai sebagai jalur terakhir.',
+        self::MANUAL => 'Ortu transfer ke rekening sekolah lalu kirim bukti WhatsApp. Saldo masuk setelah disetujui admin/kasir. Tidak butuh kredensial pihak ketiga.',
         self::DOKU => 'Ortu diarahkan ke halaman bayar Doku (VA/QRIS). Saldo masuk otomatis setelah pembayaran terverifikasi. Membutuhkan DOKU_CLIENT_ID dan DOKU_SECRET_KEY yang terisi.',
     ];
 
@@ -106,17 +102,8 @@ final class PaymentMethod
     }
 
     /**
-     * Apakah metode ini BOLEH DIMATIKAN admin?
-     *
-     * Metode di ALWAYS_ON tidak boleh — checkbox-nya di menu Setting tampil
-     * sebagai terkunci, dan server tetap menolak walau request dipalsukan.
+     * Apakah metode ini metode gateway online (bukan transfer manual)?
      */
-    public static function canBeDisabled(string $method): bool
-    {
-        return self::isKnown($method) && ! in_array($method, self::ALWAYS_ON, true);
-    }
-
-    /** Apakah metode ini metode gateway online (bukan transfer manual)? */
     public static function isGateway(string $method): bool
     {
         return self::isKnown($method) && $method !== self::MANUAL;
@@ -131,25 +118,21 @@ final class PaymentMethod
     /**
      * Nama metode yang sedang AKTIF menurut setting admin.
      *
+     * Bisa mengembalikan array KOSONG bila semua metode dimatikan lewat
+     * sunting langsung di database. Itu disengaja: pemanggil wajib
+     * memperlakukan "kosong" sebagai "belum ada metode tersedia" dan
+     * memberitahu pengguna — BUKAN menghidupkan metode sendiri.
+     *
      * @return list<string>
      */
     public static function enabled(): array
     {
         $disabled = self::disabledKeys();
 
-        $enabled = array_values(array_filter(
+        return array_values(array_filter(
             self::METHOD_KEYS,
             static fn (string $m) => ! in_array($m, $disabled, true)
         ));
-
-        // JARING PENGAMAN: tidak boleh kosong. Bila data setting rusak atau
-        // seluruh metode yang boleh dimatikan ternyata dimatikan, jatuhkan ke
-        // ALWAYS_ON supaya portal ortu tidak buntu.
-        if ($enabled === []) {
-            return self::ALWAYS_ON;
-        }
-
-        return $enabled;
     }
 
     /**
@@ -201,12 +184,12 @@ final class PaymentMethod
             return [];
         }
 
-        // Hanya kunci yang dikenal DAN boleh dimatikan yang dihormati.
-        // Nilai asing (mis. sisa metode yang sudah dihapus dari kode) diabaikan
-        // agar data lama tidak diam-diam mematikan metode baru.
+        // Hanya kunci metode yang dikenal yang dihormati. Nilai asing (mis.
+        // sisa metode yang sudah dihapus dari kode) diabaikan agar data lama
+        // tidak diam-diam mematikan metode baru.
         return array_values(array_unique(array_filter(
             array_map(static fn ($v) => is_string($v) ? $v : '', $raw),
-            static fn (string $m) => self::canBeDisabled($m)
+            static fn (string $m) => self::isKnown($m)
         )));
     }
 
@@ -217,8 +200,6 @@ final class PaymentMethod
      * boleh dipakai ortu", jauh lebih sulit salah baca daripada mengirim daftar
      * yang dimatikan (checkbox kosong = tidak terkirim sama sekali).
      *
-     * Metode di ALWAYS_ON selalu dianggap aktif, apa pun isi request.
-     *
      * @param  array<int|string, mixed>  $enabled
      */
     public static function saveEnabled(Setting $setting, array $enabled): void
@@ -227,7 +208,7 @@ final class PaymentMethod
 
         $disabled = array_values(array_filter(
             self::METHOD_KEYS,
-            static fn (string $m) => self::canBeDisabled($m) && ! in_array($m, $enabled, true)
+            static fn (string $m) => ! in_array($m, $enabled, true)
         ));
 
         $setting->disabled_payment_methods = $disabled === [] ? null : json_encode($disabled);
@@ -237,19 +218,15 @@ final class PaymentMethod
      * Validasi aturan form: minimal satu metode tetap aktif.
      *
      * @param  array<int|string, mixed>  $enabled
-     * @return bool true bila hasil akhirnya masih menyisakan metode aktif.
+     * @return bool true bila masih ada minimal satu metode yang dicentang.
      */
     public static function leavesAtLeastOneEnabled(array $enabled): bool
     {
         $enabled = array_map(static fn ($v) => is_string($v) ? $v : '', $enabled);
 
-        // Metode ALWAYS_ON selalu aktif, jadi hasilnya tidak pernah kosong.
-        // Pemeriksaan ini tetap ditulis eksplisit supaya aturannya terbaca dan
-        // tetap benar bila kelak ALWAYS_ON dikosongkan.
         $remaining = array_filter(
             self::METHOD_KEYS,
-            static fn (string $m) => in_array($m, self::ALWAYS_ON, true)
-                || in_array($m, $enabled, true)
+            static fn (string $m) => in_array($m, $enabled, true)
         );
 
         return count($remaining) >= 1;

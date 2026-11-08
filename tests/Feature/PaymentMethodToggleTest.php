@@ -159,10 +159,31 @@ class PaymentMethodToggleTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        // Radio Doku tidak ada, tapi penjelasan pengganti tetap tampil.
+        // Radio Doku tidak ada. TIDAK ada pesan "tidak tersedia" karena ini
+        // keputusan admin (dimatikan), bukan gangguan teknis — ortu tidak perlu
+        // diberi tahu soal hal yang bukan urusannya.
+        $this->assertStringNotContainsString('value="doku"', $html);
+        $this->assertStringNotContainsString('Pembayaran online sedang tidak tersedia', $html);
+        $this->assertStringContainsString('value="pending_manual"', $html);
+    }
+
+    public function test_pesan_tidak_tersedia_muncul_saat_doku_aktif_tapi_kredensial_kosong(): void
+    {
+        [$ortu, $siswa] = $this->ortuDenganAnak();
+
+        // Doku AKTIF menurut admin, tapi kredensial kosong -> memang gangguan
+        // teknis. Inilah saatnya ortu diberi tahu.
+        config([
+            'kantin.doku.client_id' => '',
+            'kantin.doku.secret_key' => '',
+        ]);
+
+        $html = $this->actingAs($ortu)->get(route('parent.topup', $siswa))
+            ->assertOk()
+            ->getContent();
+
         $this->assertStringNotContainsString('value="doku"', $html);
         $this->assertStringContainsString('Pembayaran online sedang tidak tersedia', $html);
-        $this->assertStringContainsString('value="pending_manual"', $html);
     }
 
     public function test_radio_doku_muncul_lagi_saat_diaktifkan(): void
@@ -188,7 +209,9 @@ class PaymentMethodToggleTest extends TestCase
             ->get(route('settings.index'))
             ->assertOk()
             ->assertSee('Metode Pembayaran Topup')
-            ->assertSee('Selalu Aktif'); // transfer manual terkunci
+            // KEDUA metode bisa dihidup-matikan, termasuk transfer manual.
+            ->assertSee('Transfer Manual')
+            ->assertSee('Doku');
     }
 
     public function test_kasir_dan_ortu_tidak_bisa_membuka_menu_setting(): void
@@ -249,50 +272,92 @@ class PaymentMethodToggleTest extends TestCase
         $this->assertNull(Setting::first()->disabled_payment_methods);
     }
 
-    public function test_mencentang_nol_metode_tetap_menyisakan_transfer_manual(): void
+    public function test_tidak_bisa_menonaktifkan_semua_metode_sekaligus(): void
     {
         Setting::create(['app_name' => 'Kantin Test']);
         $this->nonaktifkan([]);
 
-        // Request tanpa satu pun metode dicentang (mis. admin meng-uncheck semua).
+        // Request tanpa satu pun metode dicentang = admin mematikan semuanya.
         $this->actingAs($this->admin())->post(route('settings.update'), [
             'app_name' => 'Kantin Test',
             'enabled_methods' => [],
-        ])->assertSessionHasNoErrors();
+        ])->assertSessionHasErrors('enabled_methods');
 
-        // ATURAN "tidak boleh semua mati" tetap terjaga: transfer manual selalu
-        // aktif, jadi portal ortu tidak pernah buntu. Doku ikut mati karena tidak
-        // dicentang — itu memang kehendak admin.
+        // Penyimpanan DITOLAK: kedua metode tetap seperti semula (aktif).
         $this->assertTrue(PaymentMethod::isEnabled('pending_manual'));
-        $this->assertFalse(PaymentMethod::isEnabled('doku'));
-        $this->assertNotSame([], PaymentMethod::enabled());
+        $this->assertTrue(PaymentMethod::isEnabled('doku'));
     }
 
-    public function test_transfer_manual_tidak_bisa_dimatikan(): void
+    public function test_transfer_manual_bisa_dinonaktifkan(): void
     {
         Setting::create(['app_name' => 'Kantin Test']);
 
-        // Walau request mengirim daftar tanpa manual, manual tetap aktif.
+        // Hanya Doku yang dicentang -> transfer manual MATI.
         $this->actingAs($this->admin())->post(route('settings.update'), [
             'app_name' => 'Kantin Test',
             'enabled_methods' => ['doku'],
         ])->assertSessionHasNoErrors();
 
-        $this->assertTrue(PaymentMethod::isEnabled('pending_manual'));
+        $this->assertFalse(PaymentMethod::isEnabled('pending_manual'));
+        $this->assertTrue(PaymentMethod::isEnabled('doku'));
+    }
+
+    public function test_manual_yang_dinonaktifkan_ditolak_server_dan_hilang_dari_portal(): void
+    {
+        [$ortu, $siswa] = $this->ortuDenganAnak();
+        $this->nonaktifkan(['pending_manual']);
+
+        // 1. Request langsung ke submit DITOLAK, tidak ada tagihan tercipta.
+        $this->actingAs($ortu)->post(route('parent.topup.submit', $siswa), [
+            'amount' => 50000,
+            'method' => 'pending_manual',
+        ])->assertSessionHas('error');
+
+        $this->assertSame(0, Topup::where('student_id', $siswa->id)->count());
+
+        // 2. Radio manual HILANG dari form; yang tersisa hanya Doku.
+        $html = $this->actingAs($ortu)->get(route('parent.topup', $siswa))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('value="pending_manual"', $html);
+        $this->assertStringContainsString('value="doku"', $html);
     }
 
     // -----------------------------------------------------------------------
-    // 4. JARING PENGAMAN — data rusak tidak boleh membuat portal buntu
+    // 4. DATA RUSAK — tidak boleh menyalakan metode sendiri, tapi juga tidak
+    //    boleh membuat aplikasi error.
     // -----------------------------------------------------------------------
 
-    public function test_data_rusak_tidak_membuat_semua_metode_mati(): void
+    public function test_data_yang_mematikan_semua_metode_tidak_menyalakan_metode_sendiri(): void
     {
         $setting = Setting::create(['app_name' => 'Kantin Test']);
-        // Semua metode yang dikenal "dimatikan" secara paksa di level data.
+        // Semua metode dimatikan lewat sunting langsung database (melewati
+        // validasi form). Sistem HARUS menghormatinya: tidak ada fallback
+        // diam-diam ke transfer manual.
         $setting->forceFill(['disabled_payment_methods' => '["doku","pending_manual"]'])->save();
 
-        // Manual termasuk ALWAYS_ON -> tetap aktif.
-        $this->assertTrue(PaymentMethod::isEnabled('pending_manual'));
+        $this->assertSame([], PaymentMethod::enabled());
+        $this->assertFalse(PaymentMethod::isEnabled('pending_manual'));
+        $this->assertFalse(PaymentMethod::isEnabled('doku'));
+    }
+
+    public function test_portal_menampilkan_pemberitahuan_saat_tidak_ada_metode_aktif(): void
+    {
+        [$ortu, $siswa] = $this->ortuDenganAnak();
+
+        $setting = Setting::first() ?? new Setting();
+        $setting->app_name = 'Kantin Test';
+        $setting->forceFill(['disabled_payment_methods' => '["doku","pending_manual"]'])->save();
+
+        $html = $this->actingAs($ortu)->get(route('parent.topup', $siswa))
+            ->assertOk()
+            ->getContent();
+
+        // Tidak ada radio metode sama sekali + ada penjelasan.
+        $this->assertStringNotContainsString('value="pending_manual"', $html);
+        $this->assertStringNotContainsString('value="doku"', $html);
+        $this->assertStringContainsString('Belum ada metode pembayaran yang diaktifkan admin', $html);
     }
 
     public function test_nilai_asing_di_setting_diabaikan(): void
