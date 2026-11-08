@@ -146,8 +146,9 @@ class ParentTopupMethodIsolationTest extends TestCase
         ]);
 
         $pesan = (string) session('error');
-        // Satu-satunya alternatif sekarang adalah topup manual.
-        $this->assertStringContainsString('MANUAL', $pesan);
+        // Satu-satunya alternatif sekarang adalah topup manual. Label diambil
+        // dari registry supaya test tidak rapuh saat teks tampilan diubah.
+        $this->assertStringContainsString(\App\Support\PaymentMethod::label(\App\Support\PaymentMethod::MANUAL), $pesan);
     }
 
     // -----------------------------------------------------------------------

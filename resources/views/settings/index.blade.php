@@ -108,6 +108,75 @@
 
                             <hr class="border-gray-100">
 
+                            {{-- =====================================================
+                                 METODE PEMBAYARAN TOPUP (toggle aktif/nonaktif)
+
+                                 Daftar metode di bawah dihasilkan dari
+                                 App\Support\PaymentMethod, bukan ditulis manual,
+                                 supaya metode ke-4/5 kelak otomatis muncul di sini.
+
+                                 Metode yang mati: tidak tampil di portal ortu DAN
+                                 permintaannya ditolak server. Kredensial gateway
+                                 tetap tersimpan — yang dimatikan hanya pemanggilannya.
+                                 ===================================================== --}}
+                            <div class="p-6 bg-emerald-50/50 rounded-3xl border border-emerald-100 space-y-5">
+                                <div class="flex items-center gap-3">
+                                    <div class="p-2 bg-emerald-600 text-white rounded-xl shadow-sm">
+                                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-black text-sm text-gray-900">Metode Pembayaran Topup</h4>
+                                        <p class="text-xs text-gray-500 font-medium">Centang metode yang boleh dipakai orang tua. Metode yang tidak dicentang disembunyikan dari portal dan permintaannya ditolak server.</p>
+                                    </div>
+                                </div>
+
+                                @php
+                                    $activeMethods = \App\Support\PaymentMethod::enabled();
+                                @endphp
+
+                                <div class="space-y-3">
+                                    @foreach(\App\Support\PaymentMethod::all() as $methodKey)
+                                        @php
+                                            $isAlwaysOn = ! \App\Support\PaymentMethod::canBeDisabled($methodKey);
+                                            $isActive   = in_array($methodKey, $activeMethods, true);
+                                        @endphp
+                                        <label class="flex items-start gap-3 p-4 rounded-2xl border-2 transition {{ $isAlwaysOn ? 'border-emerald-200 bg-white/70 cursor-not-allowed' : 'border-gray-200 bg-white cursor-pointer hover:border-emerald-400' }}">
+                                            <input type="checkbox"
+                                                   name="enabled_methods[]"
+                                                   value="{{ $methodKey }}"
+                                                   @checked($isActive || $isAlwaysOn)
+                                                   @disabled($isAlwaysOn)
+                                                   class="mt-0.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500">
+                                            <span class="min-w-0">
+                                                <span class="flex flex-wrap items-center gap-2">
+                                                    <span class="font-black text-sm text-gray-900">{{ \App\Support\PaymentMethod::label($methodKey) }}</span>
+                                                    @if($isAlwaysOn)
+                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-700 uppercase tracking-wide">Selalu Aktif</span>
+                                                    @endif
+                                                </span>
+                                                <span class="block text-xs text-gray-500 font-medium mt-1 leading-relaxed">
+                                                    {{ \App\Support\PaymentMethod::DESCRIPTIONS[$methodKey] ?? '' }}
+                                                </span>
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
+
+                                {{-- Metode selalu aktif dikirim sebagai hidden input: kalau
+                                     hanya mengandalkan checkbox disabled, browser TIDAK
+                                     mengirim nilainya sama sekali. --}}
+                                @foreach(\App\Support\PaymentMethod::ALWAYS_ON as $alwaysOnMethod)
+                                    <input type="hidden" name="enabled_methods[]" value="{{ $alwaysOnMethod }}">
+                                @endforeach
+
+                                <div class="flex items-start gap-2 p-3 rounded-2xl bg-white border border-emerald-100 text-emerald-800 text-[11px] font-semibold leading-relaxed">
+                                    <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                    <span>Minimal satu metode harus aktif. Kredensial gateway tidak dihapus saat metode dinonaktifkan — cukup centang lagi untuk mengaktifkannya kembali.</span>
+                                </div>
+                            </div>
+
+                            <hr class="border-gray-100">
+
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                                 
                                 <div>

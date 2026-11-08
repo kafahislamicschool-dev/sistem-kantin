@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Services\DokuTopupService;
+use App\Support\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -55,6 +56,16 @@ class TopupApiController extends Controller
                 'status' => 'error',
                 'message' => 'Siswa tidak ditemukan atau bukan anak Anda.'
             ], 403);
+        }
+
+        // GERBANG TOGGLE ADMIN: metode yang dinonaktifkan di menu Setting harus
+        // ditolak juga di API. Aplikasi Android bisa memanggil endpoint ini
+        // langsung, jadi menyembunyikan radio di portal web saja tidak cukup.
+        if (! PaymentMethod::isEnabled(DokuTopupService::METHOD)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Pembayaran online sedang dinonaktifkan admin. Silakan gunakan topup manual.',
+            ], 503);
         }
 
         // FAIL-CLOSED: payment gateway belum dikonfigurasi → jangan buat trx.

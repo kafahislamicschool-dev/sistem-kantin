@@ -5,7 +5,7 @@
     </a>
 
     <form method="POST" action="{{ route('parent.topup.submit', $student) }}" class="space-y-4"
-          x-data="{ amount: '', method: 'pending_manual' }">
+          x-data="{ amount: '', method: '{{ $allowedMethods[0] ?? 'pending_manual' }}' }">
         @csrf
 
         {{-- Info anak & saldo saat ini --}}
@@ -45,39 +45,45 @@
         <div>
             <span class="block text-sm font-bold text-gray-700 mb-2">Metode Pembayaran</span>
 
-            <label class="tap flex items-center gap-3 p-4 rounded-2xl border-2 cursor-pointer transition"
-                   :class="method === 'pending_manual' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
-                <input type="radio" name="method" value="pending_manual" x-model="method" class="text-[#1A9BD5] focus:ring-0">
-                <span class="min-w-0">
-                    <div class="flex items-center gap-2">
-                        <span class="block font-bold text-gray-900 text-sm">Topup Manual (Transfer / Kasir)</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Maks. {{ $maxManualPerDay }}x / 24 Jam</span>
-                    </div>
-                    <span class="block text-xs text-gray-400 font-medium">Ajukan permintaan transfer, kirim bukti ke WA admin (maks {{ $maxManualPerDay }}x per hari).</span>
-                </span>
-            </label>
+            {{-- Daftar metode berasal dari controller (`$allowedMethods`), BUKAN ditulis
+                 di sini. Metode yang dimatikan admin tidak pernah sampai ke markup,
+                 jadi ortu tidak bisa memilih (atau melihat) metode yang mati. --}}
+            @foreach($allowedMethods as $methodKey)
+                @if($methodKey === \App\Support\PaymentMethod::MANUAL)
+                    <label class="tap flex items-center gap-3 p-4 rounded-2xl border-2 cursor-pointer transition"
+                           :class="method === '{{ $methodKey }}' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
+                        <input type="radio" name="method" value="{{ $methodKey }}" x-model="method" class="text-[#1A9BD5] focus:ring-0">
+                        <span class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="block font-bold text-gray-900 text-sm">Topup Manual (Transfer / Kasir)</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Maks. {{ $maxManualPerDay }}x / 24 Jam</span>
+                            </div>
+                            <span class="block text-xs text-gray-400 font-medium">Ajukan permintaan transfer, kirim bukti ke WA admin (maks {{ $maxManualPerDay }}x per hari).</span>
+                        </span>
+                    </label>
+                @else
+                    {{-- Gateway online (saat ini Doku). Hanya muncul bila admin
+                         mengaktifkannya DAN kredensialnya terisi. --}}
+                    <label class="tap mt-2 flex items-center gap-3 p-4 rounded-2xl border-2 cursor-pointer transition"
+                           :class="method === '{{ $methodKey }}' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
+                        <input type="radio" name="method" value="{{ $methodKey }}" x-model="method" class="text-[#1A9BD5] focus:ring-0">
+                        <span class="min-w-0">
+                            <span class="block font-bold text-gray-900 text-sm">Pembayaran Online ({{ \App\Support\PaymentMethod::label($methodKey) }})</span>
+                            <span class="block text-xs text-gray-400 font-medium">
+                                Diarahkan ke halaman bayar {{ \App\Support\PaymentMethod::label($methodKey) }} (VA, QRIS, e-wallet). Saldo otomatis.
+                            </span>
+                        </span>
+                    </label>
+                @endif
+            @endforeach
 
-            {{-- DOKU: satu-satunya gateway online; aktif bila kredensial terisi (FAIL-CLOSED). --}}
-            <label class="tap mt-2 flex items-center gap-3 p-4 rounded-2xl border-2 transition {{ $dokuAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60' }}"
-                   :class="method === 'doku' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
-                <input type="radio" name="method" value="doku" x-model="method"
-                       @disabled(! $dokuAvailable) class="text-[#1A9BD5] focus:ring-0">
-                <span class="min-w-0">
-                    <span class="block font-bold text-gray-900 text-sm">Pembayaran Online (Doku)</span>
-                    <span class="block text-xs text-gray-400 font-medium">
-                        @if($dokuAvailable)
-                            Diarahkan ke halaman bayar Doku (VA, QRIS, e-wallet). Saldo otomatis.
-                        @else
-                            Pembayaran online belum tersedia.
-                        @endif
-                    </span>
-                </span>
-            </label>
-
-            @if(! $dokuAvailable)
+            {{-- Bila gateway online sedang tidak bisa dipakai, JELASKAN alasannya.
+                 Pesan ini hanya muncul kalau metodenya memang tidak ada di daftar,
+                 supaya ortu tahu kenapa pilihannya berkurang. --}}
+            @if(! in_array(\App\Support\PaymentMethod::DOKU, $allowedMethods, true))
                 <div class="mt-2 flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
                     <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                    <span>Pembayaran online belum tersedia. Silakan gunakan topup manual ke kasir.</span>
+                    <span>Pembayaran online sedang tidak tersedia. Silakan gunakan topup manual.</span>
                 </div>
             @endif
         </div>
@@ -99,8 +105,8 @@
             Saldo tidak bertambah otomatis. Permintaan menunggu persetujuan admin/kasir.
         </p>
         <p class="text-center text-xs text-gray-400 font-medium"
-           x-show="method === 'doku'" x-cloak>
-            Diarahkan ke halaman bayar Doku. Saldo masuk otomatis setelah pembayaran berhasil.
+           x-show="method !== 'pending_manual'" x-cloak>
+            Diarahkan ke halaman bayar gateway. Saldo masuk otomatis setelah pembayaran berhasil.
         </p>
     </form>
 
