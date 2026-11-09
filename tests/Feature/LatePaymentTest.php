@@ -34,7 +34,7 @@ class LatePaymentTest extends TestCase
         ]);
     }
 
-    private function tagihan(Student $student, string $status, string $method = 'flip'): Topup
+    private function tagihan(Student $student, string $status, string $method = 'doku'): Topup
     {
         return Topup::create([
             'order_id' => Topup::generateOrderId((int) $student->id),
@@ -51,7 +51,7 @@ class LatePaymentTest extends TestCase
         $student = $this->siswa();
         $topup = $this->tagihan($student, Topup::STATUS_EXPIRED);
 
-        $credited = app(\App\Services\FlipTopupService::class)
+        $credited = app(\App\Services\DokuTopupService::class)
             ->creditTopup($topup, 'TRX-LATE-1', true);
 
         $this->assertTrue($credited);
@@ -67,14 +67,14 @@ class LatePaymentTest extends TestCase
         $this->assertStringContainsString('TELAT', (string) $topup->fresh()->review_note);
     }
 
-    public function test_flip_pembayaran_telat_setelah_kedaluwarsa_tetap_dikredit(): void
+    public function test_doku_pembayaran_telat_setelah_kedaluwarsa_tetap_dikredit(): void
     {
         $student = $this->siswa();
-        $topup = $this->tagihan($student, Topup::STATUS_EXPIRED, 'flip');
+        $topup = $this->tagihan($student, Topup::STATUS_EXPIRED, 'doku');
 
-        // Pintu masuk nyata callback FLIP: token lolos & nominal cocok dengan
-        // hasil re-verifikasi ke API Flip, jadi $verifiedFunds = true.
-        $credited = app(\App\Services\FlipTopupService::class)->creditTopup($topup, 'TRX-LATE-3', true);
+        // Pintu masuk nyata callback Doku: signature lolos & nominal cocok dengan
+        // hasil re-verifikasi ke API Doku, jadi $verifiedFunds = true.
+        $credited = app(\App\Services\DokuTopupService::class)->creditTopup($topup, 'TRX-LATE-3', true);
 
         $this->assertTrue($credited);
         $this->assertSame(Topup::STATUS_SUCCESS, $topup->fresh()->status);
@@ -87,12 +87,12 @@ class LatePaymentTest extends TestCase
         $this->assertStringContainsString('TELAT', (string) $topup->fresh()->review_note);
     }
 
-    public function test_flip_tagihan_kedaluwarsa_tanpa_bukti_dana_tidak_dikredit(): void
+    public function test_doku_tagihan_kedaluwarsa_tanpa_bukti_dana_tidak_dikredit(): void
     {
         $student = $this->siswa();
-        $topup = $this->tagihan($student, Topup::STATUS_EXPIRED, 'flip');
+        $topup = $this->tagihan($student, Topup::STATUS_EXPIRED, 'doku');
 
-        $credited = app(\App\Services\FlipTopupService::class)->creditTopup($topup, 'TRX-LATE-4', false);
+        $credited = app(\App\Services\DokuTopupService::class)->creditTopup($topup, 'TRX-LATE-4', false);
 
         $this->assertFalse($credited);
         // Status TETAP expired: tanpa bukti dana, tidak ada yang boleh berubah.
@@ -110,7 +110,7 @@ class LatePaymentTest extends TestCase
         $topup = $this->tagihan($student, Topup::STATUS_EXPIRED);
 
         // verifiedFunds=false: pemanggil BELUM membuktikan dana masuk.
-        $credited = app(\App\Services\FlipTopupService::class)
+        $credited = app(\App\Services\DokuTopupService::class)
             ->creditTopup($topup, 'TRX-LATE-2', false);
 
         $this->assertFalse($credited);
@@ -122,7 +122,7 @@ class LatePaymentTest extends TestCase
         $student = $this->siswa();
         $topup = $this->tagihan($student, Topup::STATUS_SUCCESS);
 
-        $credited = app(\App\Services\FlipTopupService::class)
+        $credited = app(\App\Services\DokuTopupService::class)
             ->creditTopup($topup, 'TRX-DOUBLE', true);
 
         $this->assertFalse($credited);
@@ -134,7 +134,7 @@ class LatePaymentTest extends TestCase
         $student = $this->siswa();
         $topup = $this->tagihan($student, 'failed');
 
-        $credited = app(\App\Services\FlipTopupService::class)
+        $credited = app(\App\Services\DokuTopupService::class)
             ->creditTopup($topup, 'TRX-FAILED', true);
 
         $this->assertFalse($credited);

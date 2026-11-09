@@ -22,26 +22,20 @@ Route::get('/ping', function () {
 
 /*
 |--------------------------------------------------------------------------
-| API TOP-UP SALDO — FLIP for Business (Redirection v3)
+| API TOP-UP SALDO — DOKU Checkout (non-SNAP)
 |--------------------------------------------------------------------------
-| Espay & iPaymu dicabut permanen 2026-10-26; Flip jadi satu-satunya
-| gateway online. Metode lain: pending_manual (transfer + persetujuan admin).
+| Espay & iPaymu dicabut permanen 2026-10-26; Flip dihapus permanen
+| 2026-11-08. Gateway online satu-satunya: Doku.
+| Metode lain: pending_manual (transfer + persetujuan admin).
 */
 
-// 1. Endpoint yang ditembak sama HP Android buat minta pembayaran (URL checkout Flip).
+// 1. Endpoint yang ditembak sama HP Android buat minta pembayaran (URL checkout DOKU).
 //    SEC (HIGH-1): wajib login via Sanctum token (perangkat orang tua)
 //    + throttle 10x/menit supaya gak bisa di-spam.
 Route::post('/topup/request', [TopupApiController::class, 'requestTopup'])
     ->middleware(['auth:sanctum', 'throttle:10,1']);
 
-// 2. CALLBACK / WEBHOOK Flip. TANPA auth (dipanggil server Flip).
-//    URL ini yang didaftarkan ke PIC Flip: /api/topup/flip/notification
-//    Validasi token + company_id + reference_id + bill_link_id + nominal,
-//    lalu RE-VERIFIKASI ke GET /v3/pwf/{bill_id}/payment sebelum kredit.
-Route::post('/topup/flip/notification', [TopupApiController::class, 'flipNotification'])
-    ->middleware('throttle:60,1');
-
-// 2b. CALLBACK / HTTP NOTIFICATION Doku. TANPA auth (dipanggil server Doku).
+// 2. CALLBACK / HTTP NOTIFICATION Doku. TANPA auth (dipanggil server Doku).
 //     URL ini yang didaftarkan sebagai Notification URL di Dashboard Doku:
 //     /api/topup/doku/notification
 //     Validasi Client-Id + signature header, lalu RE-VERIFIKASI ke

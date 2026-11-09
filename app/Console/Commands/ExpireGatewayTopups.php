@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * PENTING — kenapa command ini TIDAK menembak API gateway:
  *
  * Menutup tagihan adalah keputusan LOKAL: tidak ada uang yang perlu
- * dikonfirmasi, dan setiap tagihan punya expired_date sendiri di sisi Flip.
+ * dikonfirmasi, dan setiap tagihan punya expired_date sendiri di sisi gateway.
  * Polling semua baris pending ke API gateway hanya menambah rate-limit dan
  * tidak mengubah apa pun — status akhir tetap ditentukan callback terverifikasi.
  *

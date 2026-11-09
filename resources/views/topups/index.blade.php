@@ -251,12 +251,9 @@
                                             </span>
                                         @endif
                                         @php
-                                            $methodLabel = match($topup->payment_method) {
-                                                'pending_manual' => 'Transfer Manual',
-                                                'flip' => 'Flip',
-                                                'doku' => 'Doku',
-                                                default => ucfirst((string) $topup->payment_method),
-                                            };
+                                            // Label dari registry, bukan match manual:
+                                            // metode baru otomatis ikut tanpa menyunting view.
+                                            $methodLabel = \App\Support\PaymentMethod::label((string) $topup->payment_method);
                                         @endphp
                                         <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ $methodLabel }}</div>
                                     </td>

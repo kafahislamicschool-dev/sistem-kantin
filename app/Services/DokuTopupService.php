@@ -13,9 +13,8 @@ use Illuminate\Support\Str;
 
 /**
  * Integrasi DOKU Checkout (non-SNAP) sebagai gateway online KEDUA kantin,
- * di bawah Flip.
  *
- * Alur uang SAMA PERSIS dengan FlipTopupService:
+ * Alur uang:
  *  1. createPayment(topup) → POST /checkout/v1/payment → `response.payment.url`;
  *     ortu di-redirect ke halaman bayar DOKU.
  *  2. Setelah ortu bayar, DOKU POST HTTP notification ke
@@ -30,7 +29,7 @@ use Illuminate\Support\Str;
  *          invoice dibuktikan server DOKU, BUKAN body notification,
  *       e. kredit saldo idempotent & atomic.
  *
- * KEAMANAN (fail-closed, standar yang sama dengan Flip):
+ * KEAMANAN (fail-closed):
  *  - Config kosong → semua operasi ditolak (tidak ada trx, tidak ada kredit).
  *  - Body notification TIDAK PERNAH dipercaya untuk soal uang. Signature hanya
  *    menyaring pengirim; keputusan kredit selalu dari Check Status API yang

@@ -6,12 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
-use App\Services\FlipTopupService;
 use App\Services\DokuTopupService;
+use App\Support\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -123,8 +124,14 @@ class ParentDashboardController extends Controller
 
         return view('parent.topup', [
             'student' => $student,
-            'flipAvailable' => app(FlipTopupService::class)->available(),
-            'dokuAvailable' => app(DokuTopupService::class)->available(),
+            // METODE YANG BOLEH DIPILIH = gabungan dua syarat:
+            //  1. diaktifkan admin (toggle di menu Setting), DAN
+            //  2. siap dipakai secara teknis (kredensial gateway terisi).
+            // Syarat 2 mencegah ortu memilih Doku yang kredensialnya kosong —
+            // ujungnya tagihan menggantung yang tidak pernah bisa dikredit.
+            // Syarat 1 yang menegakkan kehendak admin: metode yang dimatikan
+            // tidak pernah sampai ke layar, sekalipun kredensialnya lengkap.
+            'allowedMethods' => $this->allowedTopupMethods(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
             // Batas pengajuan manual ditampilkan ke ortu (jangan hardcode di view).
@@ -141,11 +148,27 @@ class ParentDashboardController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:' . $min, 'max:' . $max],
-            'method' => ['required', 'in:pending_manual,flip,doku'],
+            // Daftar metode TIDAK ditulis ulang di sini (dulu `in:pending_manual,doku`)
+            // supaya menambah metode ke-4/5 tidak perlu menyunting aturan ini.
+            'method' => ['required', 'string', Rule::in(PaymentMethod::all())],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
+            'method.in' => 'Metode pembayaran tidak dikenal.',
         ]);
+
+        // GERBANG TOGGLE ADMIN — lapis kedua setelah validasi.
+        //
+        // Metode yang NONAKTIF harus ditolak di server, bukan sekadar
+        // disembunyikan dari halaman. Tanpa ini, ortu yang menyimpan halaman
+        // lama (radio Doku masih terlihat) atau yang mengirim request langsung
+        // tetap bisa membuat tagihan lewat metode yang sudah dimatikan admin.
+        if (! PaymentMethod::isEnabled($validated['method'])) {
+            return back()
+                ->withInput()
+                ->with('error', 'Metode pembayaran ' . PaymentMethod::label($validated['method'])
+                    . ' sedang dinonaktifkan admin. Silakan pilih metode lain.');
+        }
 
         // LIMIT SPAM TOPUP MANUAL: maksimal N pengajuan (default 3) per 24 jam
         // per siswa untuk AKUN ORTU INI SAJA.
@@ -201,15 +224,18 @@ class ParentDashboardController extends Controller
                         . $hanging->expiresAt()->format('d M Y H:i') . '.';
                 }
 
-                // Beri jalan keluar: metode lain tetap bisa dipakai.
-                $alternatif = collect(Topup::GATEWAY_METHODS)
+                // Beri jalan keluar: metode lain yang MASIH AKTIF tetap bisa dipakai.
+                // Dulu daftarnya disusun manual (`push('TOPUP MANUAL')`), sehingga
+                // bisa menyarankan metode yang justru sudah dimatikan admin.
+                $alternatif = collect($this->allowedTopupMethods())
                     ->reject(fn ($m) => $m === $validated['method'])
-                    ->map(fn ($m) => strtoupper((string) $m))
-                    ->push('TOPUP MANUAL')
+                    ->map(fn ($m) => PaymentMethod::label((string) $m))
                     ->implode(' / ');
 
-                $pesan .= ' Anda tetap bisa memakai metode lain (' . $alternatif . ') '
-                    . 'bila ingin melanjutkan sekarang.';
+                if ($alternatif !== '') {
+                    $pesan .= ' Anda tetap bisa memakai metode lain (' . $alternatif . ') '
+                        . 'bila ingin melanjutkan sekarang.';
+                }
 
                 return redirect()
                     ->route('parent.topup.history')
@@ -218,8 +244,7 @@ class ParentDashboardController extends Controller
         }
 
         // FAIL-CLOSED: pembayaran online belum tersedia bila kredensial gateway kosong.
-        // Dicek PER GATEWAY yang dipilih, supaya Flip yang mati tidak ikut
-        // mematikan Doku (dan sebaliknya).
+        // Dicek PER GATEWAY yang dipilih (semua metode punya ketersediaan sendiri).
         $gateway = $this->gatewayService($validated['method']);
 
         if ($gateway !== null && ! $gateway->available()) {
@@ -229,7 +254,7 @@ class ParentDashboardController extends Controller
         // Buat permintaan topup berstatus pending. Saldo TIDAK bertambah di sini;
         // penambahan saldo hanya dilakukan admin/kasir saat approve (atau callback
         // gateway bila key dikonfigurasi).
-        // order_id wajib <= 20 karakter (aman untuk semua gateway & reference_id Flip).
+        // order_id wajib <= 20 karakter (aman untuk semua gateway).
         $orderId = \App\Models\Topup::generateOrderId((int) $student->id);
 
         $topup = new Topup();
@@ -314,7 +339,7 @@ class ParentDashboardController extends Controller
         // Tagihan lama (dibuat sebelum kolom payment_url ada) tidak punya
         // tautan tersimpan. Daripada menyuruh ortu menunggu 24 jam lalu
         // membuang tagihannya, kita BANGKITKAN ULANG tautannya:
-        // Flip: minta bill link baru untuk reference_id yang SAMA (order_id).
+        // Gateway: minta sesi bayar baru untuk order_id yang SAMA.
         // reference_id tetap order_id, jadi callback & anti-replay tetap
         // mengenali tagihan ini — saldo tidak bisa masuk dua kali.
         if (! $topup->canResumePayment()) {
@@ -337,7 +362,7 @@ class ParentDashboardController extends Controller
             $topup->refresh();
         }
 
-        // Flip selalu redirect keluar ke halaman checkout-nya.
+        // Gateway selalu redirect keluar ke halaman checkout-nya.
         return redirect()->away($topup->payment_url);
     }
 
@@ -395,10 +420,9 @@ class ParentDashboardController extends Controller
      * berikutnya tidak perlu menyentuh tiga blok kode yang berbeda (submit,
      * resume, dan rebuild) dan tidak ada yang tertinggal.
      */
-    private function gatewayService(string $method): FlipTopupService|DokuTopupService|null
+    private function gatewayService(string $method): DokuTopupService|null
     {
         return match ($method) {
-            FlipTopupService::METHOD => app(FlipTopupService::class),
             DokuTopupService::METHOD => app(DokuTopupService::class),
             default => null,
         };
@@ -620,14 +644,42 @@ class ParentDashboardController extends Controller
     }
 
     /**
-     * Pembayaran online tersedia hanya bila kredensial Flip terisi lengkap.
+     * Pembayaran online tersedia hanya bila kredensial Doku terisi lengkap.
      *
-     * Flip butuh DUA nilai: secret_key (Basic auth API) dan validation_token
-     * (verifikasi callback). Bila salah satu kosong, alur bayar akan berakhir
-     * dengan tagihan yang tidak pernah bisa dikredit — jadi dinonaktifkan.
+     * Doku butuh client_id dan secret_key (signature + Check Status). Bila salah
+     * satu kosong, alur bayar akan berakhir dengan tagihan yang tidak pernah
+     * bisa dikredit — jadi dinonaktifkan (fail-closed).
      */
     private function onlinePaymentAvailable(): bool
     {
-        return app(FlipTopupService::class)->available();
+        return app(DokuTopupService::class)->available();
+    }
+
+    /**
+     * Metode topup yang boleh DIPILIH ortu di form pengajuan.
+     *
+     * Hasilnya irisan dua syarat, dan keduanya sengaja dipisah:
+     *  1. `PaymentMethod::isEnabled()` — kehendak admin (toggle di Setting).
+     *     Metode yang dimatikan TIDAK PERNAH masuk daftar ini.
+     *  2. Kesiapan teknis per gateway. Doku butuh client_id + secret_key;
+     *     tanpa itu halaman bayar tidak bisa dibuat dan tagihan akan
+     *     menggantung. Transfer manual tidak butuh kredensial apa pun.
+     *
+     * Kalau hasilnya kosong (semua metode dimatikan admin), daftar ini
+     * KOSONG — portal menampilkan "belum ada metode pembayaran aktif".
+     * Sengaja tidak ada fallback ke transfer manual: menyalakan metode yang
+     * sudah dimatikan admin berarti melanggar toggle itu sendiri.
+     *
+     * @return list<string>
+     */
+    private function allowedTopupMethods(): array
+    {
+        return array_values(array_filter(
+            PaymentMethod::enabled(),
+            fn (string $method) => match ($method) {
+                DokuTopupService::METHOD => $this->onlinePaymentAvailable(),
+                default => true, // transfer manual: tanpa syarat teknis
+            }
+        ));
     }
 }
