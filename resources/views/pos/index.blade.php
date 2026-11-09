@@ -41,11 +41,19 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                         </div>
+                        {{-- Penanda anti-autofill: browser mengira pasangan
+                             [text + password] di halaman ini adalah form login dan
+                             mengisikan email+sandi kasir ke sini. autocomplete="off"
+                             saja tidak dipanuti Chrome untuk form login, jadi kita
+                             pakai kombinasinya + penjaga di init(). --}}
                         <input type="text"
                                id="searchInventoryInput"
                                x-model="searchQuery"
                                placeholder="Cari barang atau kode SKU..."
                                autocomplete="off"
+                               data-lpignore="true"
+                               data-1p-ignore
+                               data-bwignore
                                class="w-full pl-10 pr-9 py-2 sm:py-2.5 bg-gray-50 hover:bg-gray-100/80 focus:bg-white text-sm font-semibold text-gray-800 rounded-xl border border-gray-200 focus:border-[#1A9BD5] focus:ring-2 focus:ring-[#1A9BD5]/20 transition-all outline-none placeholder-gray-400 shadow-inner">
                         <button type="button"
                                 x-show="searchQuery.length > 0"
@@ -186,9 +194,21 @@
                         <svg class="w-6 h-6 sm:w-8 sm:h-8 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
                     </div>
                     <div class="text-[9px] sm:text-[10px] font-black text-[#1A9BD5] uppercase tracking-widest mb-1">Tap Kartu Siswa</div>
-                    <input type="password" x-model="cardId" id="cardInput" @keydown.enter="processPayment()" 
-                           class="w-full bg-transparent border-none text-center text-lg sm:text-xl font-black text-gray-800 focus:ring-0 placeholder-blue-300/50 p-0 h-6" 
-                           placeholder="••••••••••••" autofocus autocomplete="off">
+                    {{-- AKAR MASALAH: type="password". Chrome melihat pasangan
+                         [text + password] dan menyimpulkannya sebagai form login,
+                         lalu mengisikan email + sandi akun kasir ke sini.
+
+                         Perbaikannya bukan menambal autofill, tapi menghilangkan
+                         pemicunya: field ini dijadikan type="text" (tidak ada input
+                         password di halaman -> tidak ada form login yang dikenali),
+                         dan tetap disamarkan dengan -webkit-text-security: disc
+                         supaya UID kartu tidak terbaca orang di sebelah kasir. --}}
+                    <input type="text" x-model="cardId" id="cardInput" @keydown.enter="processPayment()"
+                           class="w-full bg-transparent border-none text-center text-lg sm:text-xl font-black text-gray-800 focus:ring-0 placeholder-blue-300/50 p-0 h-6"
+                           style="-webkit-text-security: disc; text-security: disc;"
+                           placeholder="••••••••••••" autofocus autocomplete="off"
+                           inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false"
+                           data-lpignore="true" data-1p-ignore data-bwignore>
                 </div>
 
                 <button @click="processPayment()" 
@@ -215,6 +235,29 @@
                 productList: @json($products),
                 scannerBuffer: '',
                 lastScanTime: 0,
+
+                /**
+                 * Penjaga terhadap autofill browser.
+                 *
+                 * Halaman ini punya pasangan [input text + input password], jadi
+                 * Chrome menganggapnya form login dan mengisikan email + sandi akun
+                 * kasir ke kolom pencarian & kolom kartu. Atribut autocomplete tidak
+                 * cukup (Chrome mengabaikan "off" pada form login), jadi kita kosongkan
+                 * sekali lagi setelah browser selesai mengisi.
+                 *
+                 * Tidak ada data yang hilang: state awal memang '' dan kedua field
+                 * tidak pernah diisi dari server.
+                 */
+                init() {
+                    this.cardId = '';
+                    this.searchQuery = '';
+                    this.$nextTick(() => {
+                        ['searchInventoryInput', 'cardInput'].forEach(id => {
+                            const el = document.getElementById(id);
+                            if (el) { el.value = ''; }
+                        });
+                    });
+                },
 
                 get filteredProducts() {
                     if (!this.searchQuery || this.searchQuery.trim() === '') {
