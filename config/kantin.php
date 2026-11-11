@@ -85,6 +85,27 @@ return [
     ],
 
     // Portal Orang Tua (Fase 2, 3 & 4)
+    /*
+    |--------------------------------------------------------------------------
+    | PREFIX ORDER ID — IDENTITAS UNIT
+    |--------------------------------------------------------------------------
+    |
+    | Order ID (invoice_number gateway) dibentuk:
+    |
+    |     {prefix}{yymmddHHMM}-{suffix 5 base36}
+    |
+    | Totalnya WAJIB <= 20 karakter (lihat Topup::MAX_ORDER_ID_LENGTH).
+    | Karena itu timestamp sengaja hanya sampai MENIT, bukan detik: prefix
+    | 4 karakter + 12 timestamp + 1 pemisah + 5 suffix sudah 22 karakter dan
+    | akan ditolak gateway. Keunikan tetap terjaga oleh suffix acak base36
+    | (~60 juta kemungkinan) plus pengecekan tabrakan ke database.
+    |
+    | Satu instalasi = satu unit. Kantin Paseban memakai KTNP, kantin Johar
+    | nanti cukup KTNJ lewat .env tanpa mengubah kode.
+    |
+    */
+    'order_prefix' => env('KANTIN_ORDER_PREFIX', 'KTNP'),
+
     'parent_portal' => [
         // FASE 4: masa berlaku sesi login ortu (menit) sejak 3 data pembanding cocok.
         // Setelah lewat, ortu harus memasukkan ulang NIS + tanggal lahir + 4 digit HP.

@@ -92,7 +92,18 @@ class Topup extends Model
     public static function generateOrderId(int $studentId): string
     {
         for ($attempt = 0; $attempt < self::ORDER_ID_MAX_ATTEMPTS; $attempt++) {
-            $orderId = 'PT' . now()->format('ymdHis') . '-' . self::randomOrderSuffix(5);
+            $prefix = (string) config('kantin.order_prefix', 'KTNP');
+            $orderId = $prefix . now()->format('ymdHi') . '-' . self::randomOrderSuffix(5);
+
+            // Jaring pengaman: prefix yang salah set di .env tidak boleh lolos
+            // ke gateway. Lebih baik gagal keras di sini daripada tagihan
+            // ditolak saat inquiry dan siswa melihat "Inquiry failed".
+            if (strlen($orderId) > self::MAX_ORDER_ID_LENGTH) {
+                throw new \RuntimeException(
+                    'Order ID "' . $orderId . '" melebihi batas ' . self::MAX_ORDER_ID_LENGTH
+                    . ' karakter. Periksa KANTIN_ORDER_PREFIX (maksimal 4 karakter).'
+                );
+            }
 
             if (! static::where('order_id', $orderId)->exists()) {
                 return $orderId;
