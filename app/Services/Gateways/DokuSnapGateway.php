@@ -1,0 +1,778 @@
+<?php
+
+namespace App\Services\Gateways;
+
+use App\Models\Student;
+use App\Models\Topup;
+use App\Models\WalletLog;
+use App\Services\ActivityLogger;
+use App\Contracts\TopupGateway;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/**
+ * DOKU SNAP Direct API (VA — DOKU Generated Payment Code).
+ *
+ * PROTOKOL SNAP (berbeda total dari DOKU Checkout non-SNAP):
+ *  1. GET TOKEN B2B  — POST /authorization/v1/access-token/b2b
+ *     X-SIGNATURE = base64(SHA256withRSA(clientId . "|" . X-TIMESTAMP))
+ *     ditandatangani PRIVATE KEY RSA merchant (kita generate sendiri,
+ *     public key-nya terdaftar di Dashboard DOKU → Merchant Public Key).
+ *     Token hidup 900 detik → di-cache.
+ *  2. TRANSAKSI      — signature SIMETRIS:
+ *     stringToSign = HTTPMethod + ":" + EndpointUrl + ":" + AccessToken + ":"
+ *                  + Lowercase(HexEncode(SHA256(minify(body)))) + ":" + Timestamp
+ *     X-SIGNATURE = base64(HMAC_SHA512(secretKey, stringToSign))
+ *  3. NOTIFIKASI     — DOKU memakai signature simetris yang sama; kita
+ *     VERIFIKASI ulang dengan secret + access token kita sendiri.
+ *  4. CHECK STATUS   — POST /orders/v1.0/transfer-va/status, tetap menjadi
+ *     SATU-SATUNYA bukti uang. Body notifikasi tidak pernah dipercaya.
+ *
+ * KEAMANAN (sama seperti DokuTopupService, fail-closed):
+ *  - Kredensial/keys kosong → available() false, semua operasi menolak.
+ *  - Nominal notifikasi TIDAK dipercaya; selalu dibuktikan ke Check Status.
+ *  - Kredit hanya lewat creditTopup() yang idempotent & terkunci.
+ */
+class DokuSnapGateway implements TopupGateway
+{
+    public const METHOD = 'doku';
+
+    /** Path Get Token B2B (service code 73). */
+    private const PATH_TOKEN = '/authorization/v1/access-token/b2b';
+
+    /** Path Create VA SNAP (BCA). */
+    private const PATH_CREATE_VA = '/virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va';
+
+    /** Path Check Status VA SNAP. */
+    private const PATH_STATUS = '/orders/v1.0/transfer-va/status';
+
+    /** Status SNAP yang berarti UANG SUDAH DITERIMA. */
+    private const TRX_SUCCESS = '00';
+
+    private const AMOUNT_EPSILON = 0.01;
+
+    public static function method(): string
+    {
+        return self::METHOD;
+    }
+
+    // ------------------------------------------------------------------
+    // KONFIGURASI (fail-closed)
+    // ------------------------------------------------------------------
+
+    public function available(): bool
+    {
+        return $this->clientId() !== ''
+            && $this->secretKey() !== ''
+            && $this->privateKey() !== null;
+    }
+
+    private function clientId(): string
+    {
+        return trim((string) config('kantin.doku.client_id'));
+    }
+
+    private function secretKey(): string
+    {
+        return trim((string) config('kantin.doku.secret_key'));
+    }
+
+    private function baseUrl(): string
+    {
+        return rtrim((string) config('kantin.doku.base_url', 'https://api.doku.com'), '/');
+    }
+
+    /**
+     * Private key RSA merchant (PKCS8 PEM). Dibaca dari path di config;
+     * isi file tidak pernah dicetak ke log.
+     */
+    private function privateKey(): ?string
+    {
+        $path = trim((string) config('kantin.doku.snap.private_key_path'));
+
+        if ($path === '' || ! is_readable($path)) {
+            return null;
+        }
+
+        $content = (string) file_get_contents($path);
+
+        return str_contains($content, 'PRIVATE KEY') ? $content : null;
+    }
+
+    /** Public key DOKU untuk keperluan verifikasi (belum dipakai VA notify simetris). */
+    private function dokuPublicKey(): ?string
+    {
+        $path = trim((string) config('kantin.doku.snap.doku_public_key_path'));
+
+        if ($path === '' || ! is_readable($path)) {
+            return null;
+        }
+
+        return (string) file_get_contents($path);
+    }
+
+    private function verifySignatureEnabled(): bool
+    {
+        return (bool) config('kantin.doku.verify_signature', true);
+    }
+
+    /** Timestamp SNAP: ISO8601, contoh 2026-11-12T09:15:00Z (dokumen Get Token: UTC). */
+    private function timestamp(): string
+    {
+        return now()->utc()->format('Y-m-d\TH:i:s\Z');
+    }
+
+    // ------------------------------------------------------------------
+    // 0. SIGNATURE
+    // ------------------------------------------------------------------
+
+    /**
+     * X-SIGNATURE Get Token B2B: SHA256withRSA atas clientId|timestamp.
+     */
+    public function asymmetricSignature(string $timestamp): ?string
+    {
+        $privateKey = $this->privateKey();
+
+        if ($privateKey === null) {
+            return null;
+        }
+
+        $pkey = openssl_pkey_get_private($privateKey);
+
+        if ($pkey === false) {
+            Log::error('SNAP: private key RSA tidak valid (openssl gagal membaca).');
+
+            return null;
+        }
+
+        $ok = openssl_sign($this->clientId() . '|' . $timestamp, $signature, $pkey, OPENSSL_ALGO_SHA256);
+
+        return $ok ? base64_encode($signature) : null;
+    }
+
+    /**
+     * X-SIGNATURE transaksi/notifikasi: HMAC_SHA512(secretKey, stringToSign).
+     *
+     * @param  string|null  $accessToken  token B2B (null untuk notifikasi bila
+     *                                    token belum tersedia — verifikasi
+     *                                    notifikasi selalu mengambil token).
+     */
+    public function symmetricSignature(
+        string $method,
+        string $path,
+        ?string $accessToken,
+        string $minifiedBody,
+        string $timestamp,
+    ): string {
+        $stringToSign = strtoupper($method) . ':' . $path . ':'
+            . ($accessToken ?? '') . ':'
+            . strtolower(hash('sha256', $minifiedBody)) . ':'
+            . $timestamp;
+
+        return base64_encode(hash_hmac('sha512', $stringToSign, $this->secretKey(), true));
+    }
+
+    /**
+     * Ambil access token B2B (cache sampai mendekati kedaluwarsa).
+     */
+    public function accessToken(): ?string
+    {
+        return Cache::remember('doku_snap_b2b_token', 720, function () {
+            $timestamp = $this->timestamp();
+            $signature = $this->asymmetricSignature($timestamp);
+
+            if ($signature === null) {
+                return null;
+            }
+
+            $response = Http::asJson()
+                ->timeout(15)
+                ->withHeaders([
+                    'X-CLIENT-KEY' => $this->clientId(),
+                    'X-TIMESTAMP' => $timestamp,
+                    'X-SIGNATURE' => $signature,
+                ])
+                ->post($this->baseUrl() . self::PATH_TOKEN, ['grantType' => 'client_credentials']);
+
+            $body = $response->json() ?? [];
+
+            if (! $response->successful() || ($body['responseCode'] ?? '') !== '2007300') {
+                Log::error('SNAP Get Token B2B gagal.', [
+                    'http' => $response->status(),
+                    'responseCode' => $body['responseCode'] ?? null,
+                    'responseMessage' => $body['responseMessage'] ?? null,
+                ]);
+
+                return null;
+            }
+
+            $token = (string) ($body['accessToken'] ?? '');
+
+            return $token !== '' ? $token : null;
+        });
+    }
+
+    /** Headers standar transaksi SNAP. */
+    private function snapHeaders(string $method, string $path, string $bodyJson, string $token): array
+    {
+        $timestamp = $this->timestamp();
+
+        return [
+            'X-TIMESTAMP' => $timestamp,
+            'X-SIGNATURE' => $this->symmetricSignature($method, $path, $token, $bodyJson, $timestamp),
+            'X-PARTNER-ID' => $this->clientId(),
+            'X-EXTERNAL-ID' => (string) Str::uuid(),
+            'CHANNEL-ID' => 'H2H',
+            'Authorization' => 'Bearer ' . $token,
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // 1. BUAT PEMBAYARAN (VA DGPC)
+    // ------------------------------------------------------------------
+
+    public function resumePayment(Topup $topup): ?array
+    {
+        // VA DGPC: membuat ulang = register VA dengan trxId yang sama, DOKU
+        // mengembalikan nomor VA yang sama persis — aman untuk "Lanjutkan
+        // Pembayaran".
+        return $this->createPayment($topup);
+    }
+
+    /**
+     * Register VA SNAP untuk tagihan pending; return va_number (bukan URL —
+     * direct API, aplikasi ortu menampilkan nomor VA sendiri).
+     *
+     * @return array{url:null,session_id:string,request_id:string}|null
+     */
+    public function createPayment(Topup $topup): ?array
+    {
+        if (! $this->available()) {
+            Log::error('SNAP createPayment DITOLAK: config/keys kosong (fail-closed).');
+
+            return null;
+        }
+
+        $token = $this->accessToken();
+
+        if ($token === null) {
+            return null;
+        }
+
+        $amount = (int) round((float) $topup->amount);
+
+        if ($amount < 10000 || $amount > 999999999999) {
+            Log::error('SNAP createPayment DITOLAK: nominal di luar batas.', [
+                'order_id' => $topup->order_id,
+                'amount' => $amount,
+            ]);
+
+            return null;
+        }
+
+        $student = $topup->student;
+        $dueMinutes = max(1, (int) config('kantin.doku.payment_due_minutes', 60));
+
+        // DGPC: partnerServiceId/customerNo dikosongkan — DOKU yang menerbitkan
+        // nomor VA (BIN milik DOKU). trxId = order_id kita (idempotency key).
+        $body = [
+            'partnerServiceId' => '',
+            'customerNo' => '',
+            'virtualAccountName' => mb_substr((string) ($student?->name ?? 'Wali Murid'), 0, 255),
+            'virtualAccountEmail' => (string) ($student?->user?->email ?? 'kantin@kaffahislamicschool.sch.id'),
+            'trxId' => (string) $topup->order_id,
+            'totalAmount' => [
+                'value' => number_format($amount, 2, '.', ''),
+                'currency' => 'IDR',
+            ],
+            'expiredDate' => now()->utc()->addMinutes($dueMinutes)->format('Y-m-d\TH:i:s\Z'),
+            'additionalInfo' => [
+                'channel' => 'VIRTUAL_ACCOUNT_BCA',
+            ],
+        ];
+
+        $bodyJson = (string) json_encode($body, JSON_UNESCAPED_SLASHES);
+        $headers = $this->snapHeaders('POST', self::PATH_CREATE_VA, $bodyJson, $token);
+
+        $response = Http::asJson()->timeout(20)
+            ->withHeaders($headers)
+            ->post($this->baseUrl() . self::PATH_CREATE_VA, $body);
+
+        $result = $response->json() ?? [];
+
+        $va = (string) ($result['virtualAccountData']['virtualAccountNo'] ?? '');
+
+        if (! $response->successful() || $va === '') {
+            Log::error('SNAP Create VA gagal.', [
+                'order_id' => $topup->order_id,
+                'http' => $response->status(),
+                'responseCode' => $result['responseCode'] ?? null,
+                'responseMessage' => $result['responseMessage'] ?? null,
+            ]);
+
+            return null;
+        }
+
+        return [
+            'url' => null,
+            // session_id menyimpan nomor VA yang ditampilkan ke ortu.
+            'session_id' => $va,
+            // request_id = trxId kita (dipakai Check Status sebagai kunci).
+            'request_id' => (string) $topup->order_id,
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // 2. NOTIFIKASI
+    // ------------------------------------------------------------------
+
+    public function handleNotification(array $data, array $headers = [], string $rawBody = ''): array
+    {
+        if (! $this->available()) {
+            Log::error('SNAP notification DITOLAK: config kosong (fail-closed).');
+
+            return [503, ['responseCode' => '5005600', 'responseMessage' => 'Gateway not configured']];
+        }
+
+        $headers = $this->normalizeHeaders($headers);
+
+        // X-PARTNER-ID harus milik kita.
+        $partnerId = trim((string) ($headers['x-partner-id'] ?? ''));
+        if ($partnerId !== '' && ! hash_equals($this->clientId(), $partnerId)) {
+            Log::warning('SNAP notification DITOLAK: X-PARTNER-ID bukan milik merchant ini.', [
+                'partner_id' => $partnerId,
+                'ip' => request()?->ip(),
+            ]);
+
+            return [401, ['responseCode' => '4015600', 'responseMessage' => 'Invalid partner']];
+        }
+
+        if ($this->verifySignatureEnabled() && ! $this->verifyNotificationSignature($headers, $rawBody)) {
+            Log::warning('SNAP notification DITOLAK: signature tidak cocok.', [
+                'ip' => request()?->ip(),
+                'external_id' => $headers['x-external-id'] ?? null,
+            ]);
+
+            return [401, ['responseCode' => '4015601', 'responseMessage' => 'Invalid signature']];
+        }
+
+        // Notif VA SNAP: originalPartnerReferenceNo = invoice kita.
+        $invoiceNumber = trim((string) ($data['originalPartnerReferenceNo'] ?? $data['trxId'] ?? ''));
+        $statusCode = trim((string) ($data['latestTransactionStatus'] ?? ''));
+
+        if ($invoiceNumber === '') {
+            Log::warning('SNAP notification tanpa invoice — diabaikan.');
+
+            return [200, ['responseCode' => '2005600', 'responseMessage' => 'Ignored: missing invoice']];
+        }
+
+        $topup = Topup::where('order_id', $invoiceNumber)
+            ->where('payment_method', self::METHOD)
+            ->first();
+
+        if (! $topup) {
+            Log::warning('SNAP notification untuk order tak dikenal — diabaikan.', [
+                'invoice_number' => $invoiceNumber,
+            ]);
+
+            return [200, ['responseCode' => '2005600', 'responseMessage' => 'Ignored: unknown invoice']];
+        }
+
+        if ($statusCode === '' || $statusCode === '03') {
+            return [200, ['responseCode' => '2005600', 'responseMessage' => 'Pending']];
+        }
+
+        if ($statusCode !== self::TRX_SUCCESS) {
+            Log::info('SNAP notification status non-sukses — tidak ada kredit.', [
+                'order_id' => $topup->order_id,
+                'status' => $statusCode,
+            ]);
+
+            return [200, ['responseCode' => '2005600', 'responseMessage' => 'Not credited']];
+        }
+
+        // Bukti uang tetap Check Status, bukan body notifikasi.
+        $verified = $this->verifyTransaction($invoiceNumber, (string) ($topup->gateway_request_id ?? ''));
+
+        if ($verified === null) {
+            Log::error('SNAP notification: re-verifikasi gagal, minta retry.', [
+                'order_id' => $topup->order_id,
+            ]);
+
+            return [503, ['responseCode' => '5025602', 'responseMessage' => 'Verification unavailable']];
+        }
+
+        if (! $verified['paid']) {
+            Log::warning('SNAP: notif SUCCESS tetapi Check Status tidak.', [
+                'order_id' => $topup->order_id,
+                'verified_status' => $verified['status'],
+            ]);
+
+            return [200, ['responseCode' => '2005600', 'responseMessage' => 'Not credited']];
+        }
+
+        if ($verified['invoice'] !== '' && ! hash_equals((string) $topup->order_id, $verified['invoice'])) {
+            Log::error('SNAP notification DITOLAK: invoice Check Status tidak cocok dengan DB.', [
+                'db' => $topup->order_id,
+                'verified' => $verified['invoice'],
+            ]);
+
+            return [400, ['responseCode' => '4005603', 'responseMessage' => 'Invoice mismatch']];
+        }
+
+        if (! $this->amountMatches((float) $topup->amount, $verified['amount'])) {
+            Log::error('SNAP amount TIDAK cocok dengan DB.', [
+                'order_id' => $topup->order_id,
+                'verified_amount' => $verified['amount'],
+                'db' => (float) $topup->amount,
+            ]);
+
+            return [400, ['responseCode' => '4005604', 'responseMessage' => 'Amount mismatch']];
+        }
+
+        $trxId = $verified['trx_id'] !== '' ? $verified['trx_id'] : $invoiceNumber;
+
+        $credited = $this->creditTopup($topup, $trxId, true, [
+            'channel' => (string) ($verified['channel'] ?? ''),
+            'va_number' => (string) ($verified['va_number'] ?? ''),
+        ]);
+
+        return [200, ['responseCode' => '2005600', 'responseMessage' => 'Successful', 'credited' => $credited]];
+    }
+
+    /**
+     * Verifikasi X-SIGNATURE notifikasi (simetris, HMAC-SHA512).
+     * stringToSign memakai path notification kita + body mentah.
+     */
+    public function verifyNotificationSignature(array $headers, string $rawBody): bool
+    {
+        $signature = trim((string) ($headers['x-signature'] ?? ''));
+        $timestamp = trim((string) ($headers['x-timestamp'] ?? ''));
+
+        if ($signature === '' || $timestamp === '') {
+            return false;
+        }
+
+        $path = '/' . ltrim((string) request()?->path(), '/');
+
+        $expected = $this->symmetricSignature('POST', $path, $this->accessToken(), $rawBody, $timestamp);
+
+        return $expected !== '' && hash_equals($expected, $signature);
+    }
+
+    // ------------------------------------------------------------------
+    // 3. CHECK STATUS (SATU-SATUNYA BUKTI UANG)
+    // ------------------------------------------------------------------
+
+    public function verifyTransaction(string $invoiceNumber, ?string $requestId = null): ?array
+    {
+        if (! $this->available()) {
+            return null;
+        }
+
+        $invoiceNumber = trim($invoiceNumber);
+        $requestId = trim((string) $requestId);
+
+        // Check Status SNAP VA memakai virtualAccountNo; VA tersimpan di
+        // gateway_session_id (session_id hasil createPayment).
+        $vaCandidates = [];
+
+        $topup = Topup::where('order_id', $invoiceNumber)->first();
+
+        if ($topup && (string) ($topup->gateway_session_id ?? '') !== '') {
+            $vaCandidates[] = (string) $topup->gateway_session_id;
+        }
+
+        if ($requestId !== '' && $requestId !== $invoiceNumber) {
+            $vaCandidates[] = $requestId;
+        }
+
+        foreach ($vaCandidates as $va) {
+            $result = $this->queryStatus($va, $invoiceNumber);
+
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Satu panggilan Check Status SNAP untuk satu nomor VA.
+     *
+     * @return array{status:string,paid:bool,amount:float,invoice:string,trx_id:string,channel:string,va_number:string}|null
+     */
+    private function queryStatus(string $virtualAccountNo, string $invoiceNumber): ?array
+    {
+        $token = $this->accessToken();
+
+        if ($token === null) {
+            return null;
+        }
+
+        $body = [
+            'virtualAccountNo' => $virtualAccountNo,
+            'additionalInfo' => [
+                'channel' => 'VIRTUAL_ACCOUNT_BCA',
+            ],
+        ];
+
+        $bodyJson = (string) json_encode($body, JSON_UNESCAPED_SLASHES);
+        $headers = $this->snapHeaders('POST', self::PATH_STATUS, $bodyJson, $token);
+
+        $response = Http::asJson()->timeout(15)
+            ->withHeaders($headers)
+            ->post($this->baseUrl() . self::PATH_STATUS, $body);
+
+        $result = $response->json() ?? [];
+
+        if ($response->status() === 404) {
+            // Belum pernah dibayar / VA belum ada — bukan gangguan.
+            return null;
+        }
+
+        if (! $response->successful()) {
+            Log::error('SNAP Check Status gagal.', [
+                'va' => $virtualAccountNo,
+                'http' => $response->status(),
+                'responseCode' => $result['responseCode'] ?? null,
+            ]);
+
+            return null;
+        }
+
+        $vaData = $result['virtualAccountData'] ?? [];
+        $status = strtoupper((string) ($result['paymentFlag'] ?? ($result['trxStatus'] ?? ($vaData['paymentFlag'] ?? ''))));
+        $paid = $status === self::TRX_SUCCESS || $status === 'SUCCESS';
+
+        $amount = (float) ($vaData['paidAmount']['value'] ?? ($vaData['totalAmount']['value'] ?? 0));
+
+        return [
+            'status' => $status !== '' ? $status : 'UNKNOWN',
+            'paid' => $paid,
+            'amount' => $amount,
+            'invoice' => (string) ($vaData['trxId'] ?? $invoiceNumber),
+            'trx_id' => (string) ($result['partnerReferenceNo'] ?? ($result['referenceNo'] ?? $invoiceNumber)),
+            'channel' => (string) ($result['additionalInfo']['channel'] ?? 'VIRTUAL_ACCOUNT_BCA'),
+            'va_number' => (string) ($vaData['virtualAccountNo'] ?? $virtualAccountNo),
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // 4. SINKRONISASI & KREDIT
+    // ------------------------------------------------------------------
+
+    public function syncFromStatus(Topup $topup): bool
+    {
+        if ($topup->payment_method !== self::METHOD) {
+            return false;
+        }
+
+        if ($topup->status === Topup::STATUS_SUCCESS) {
+            return true;
+        }
+
+        if (! $this->available() || $topup->status !== Topup::STATUS_PENDING) {
+            return false;
+        }
+
+        $verified = $this->verifyTransaction(
+            (string) $topup->order_id,
+            (string) ($topup->gateway_request_id ?? '')
+        );
+
+        if ($verified === null || ! $verified['paid']) {
+            return false;
+        }
+
+        if ($verified['invoice'] !== '' && ! hash_equals((string) $topup->order_id, $verified['invoice'])) {
+            Log::error('SNAP sync DITOLAK: invoice Check Status tidak cocok dengan DB.', [
+                'db' => $topup->order_id,
+                'verified' => $verified['invoice'],
+            ]);
+
+            return false;
+        }
+
+        if (! $this->amountMatches((float) $topup->amount, $verified['amount'])) {
+            Log::error('SNAP sync DITOLAK: nominal Check Status tidak cocok dengan DB.', [
+                'order_id' => $topup->order_id,
+                'verified_amount' => $verified['amount'],
+                'db' => (float) $topup->amount,
+            ]);
+
+            return false;
+        }
+
+        Log::info('SNAP sync: pembayaran ditemukan lewat Check Status.', [
+            'order_id' => $topup->order_id,
+            'va_number' => $verified['va_number'],
+        ]);
+
+        $trxId = $verified['trx_id'] !== '' ? $verified['trx_id'] : (string) $topup->order_id;
+
+        return $this->creditTopup($topup, $trxId, true, [
+            'channel' => (string) ($verified['channel'] ?? ''),
+            'va_number' => (string) ($verified['va_number'] ?? ''),
+        ]);
+    }
+
+    /**
+     * Kredit saldo — SATU PINTU, idempotent, terkunci. Identik semantiknya
+     * dengan DokuTopupService::creditTopup(); urutan channel mengikuti
+     * kontrak (channel, acquirer, va_number).
+     */
+    public function creditTopup(
+        Topup $topup,
+        string $trxId = '',
+        bool $verifiedFunds = false,
+        array $channel = [],
+    ): bool {
+        return DB::transaction(function () use ($topup, $trxId, $verifiedFunds, $channel): bool {
+            $locked = Topup::where('order_id', $topup->order_id)->lockForUpdate()->first();
+
+            if (! $locked) {
+                return false;
+            }
+
+            $lateExpired = $locked->status === Topup::STATUS_EXPIRED;
+
+            if ($lateExpired && ! $verifiedFunds) {
+                Log::error('SNAP credit DITOLAK: tagihan kedaluwarsa tanpa bukti dana.', [
+                    'order_id' => $locked->order_id,
+                ]);
+
+                return false;
+            }
+
+            // Guard status: hanya pending (atau expired dengan bukti dana) yang
+            // boleh dikredit. Success/failed → idempotent skip.
+            if ($locked->status !== Topup::STATUS_PENDING && ! $lateExpired) {
+                Log::info('SNAP credit dilewati: status bukan pending.', [
+                    'order_id' => $locked->order_id,
+                    'status' => $locked->status,
+                    'trx_id' => $trxId,
+                ]);
+
+                return false;
+            }
+
+            // Anti-replay: satu transaksi SNAP hanya boleh mengkredit satu order.
+            if ($trxId !== '') {
+                $used = Topup::where('payment_method', self::METHOD)
+                    ->where('gateway_trx_id', $trxId)
+                    ->where('id', '!=', $locked->id)
+                    ->exists();
+
+                if ($used) {
+                    Log::error('SNAP trx_id sudah dipakai topup lain (replay).', [
+                        'order_id' => $locked->order_id,
+                        'trx_id' => $trxId,
+                    ]);
+
+                    return false;
+                }
+            }
+
+            $student = Student::where('id', $locked->student_id)->lockForUpdate()->first();
+
+            if (! $student) {
+                Log::error('SNAP credit: siswa tidak ditemukan.', ['order_id' => $locked->order_id]);
+
+                return false;
+            }
+
+            $amount = (float) $locked->amount;
+            $paidAt = now();
+
+            $locked->status = Topup::STATUS_SUCCESS;
+            $locked->paid_at = $paidAt;
+            $locked->gateway_trx_id = $trxId !== '' ? $trxId : $locked->gateway_trx_id;
+
+            if (! empty($channel['va_number'])) {
+                $locked->gateway_va_number = (string) $channel['va_number'];
+            }
+            if (! empty($channel['channel'])) {
+                $locked->gateway_channel = (string) $channel['channel'];
+            }
+            if (! empty($channel['acquirer'])) {
+                $locked->gateway_acquirer = (string) $channel['acquirer'];
+            }
+
+            $locked->reviewed_at = $paidAt;
+            $locked->review_note = ($lateExpired ? 'Pembayaran TELAT setelah kedaluwarsa' : 'Pembayaran DOKU SNAP terverifikasi')
+                . ($trxId !== '' ? ' (trx:' . $trxId . ')' : '');
+            $locked->save();
+
+            if ($lateExpired) {
+                Log::warning('SNAP: pembayaran telat diterima setelah tagihan kedaluwarsa.', [
+                    'order_id' => $locked->order_id,
+                    'amount' => $amount,
+                ]);
+
+                ActivityLogger::record('topup_late_payment', $locked, [
+                    'description' => 'Pembayaran telat diterima: ' . $locked->order_id . ' (doku-snap)',
+                    'amount' => $amount,
+                    'payment_method' => self::METHOD,
+                    'reference' => $locked->order_id,
+                ]);
+            }
+
+            $oldBalance = (float) $student->wallet_balance;
+            $newBalance = $oldBalance + $amount;
+
+            $student->wallet_balance = $newBalance;
+            $student->save();
+
+            WalletLog::create([
+                'student_id' => $student->id,
+                'type' => 'topup',
+                'amount' => $amount,
+                'last_balance' => $oldBalance,
+                'new_balance' => $newBalance,
+                'description' => 'Topup Online via DOKU SNAP (Order: ' . $locked->order_id . ')',
+            ]);
+
+            Log::info('SNAP topup dikreditkan.', [
+                'order_id' => $locked->order_id,
+                'trx_id' => $trxId,
+                'amount' => $amount,
+                'new_balance' => $newBalance,
+            ]);
+
+            ActivityLogger::recordMoney('topup_gateway', $student, $amount, $oldBalance, $newBalance, [
+                'description' => 'Top Up Online via DOKU SNAP',
+                'payment_method' => self::METHOD,
+                'reference' => $locked->order_id,
+            ]);
+
+            return true;
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // UTIL
+    // ------------------------------------------------------------------
+
+    private function amountMatches(float $dbAmount, float $gatewayAmount): bool
+    {
+        return abs($dbAmount - $gatewayAmount) < self::AMOUNT_EPSILON;
+    }
+
+    /** @param array<string,mixed> $headers */
+    private function normalizeHeaders(array $headers): array
+    {
+        $out = [];
+
+        foreach ($headers as $name => $value) {
+            $key = strtolower((string) $name);
+            $out[$key] = is_array($value) ? (string) (array_key_first($value) !== null ? reset($value) : '') : (string) $value;
+        }
+
+        return $out;
+    }
+}

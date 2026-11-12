@@ -3,7 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\Topup;
-use App\Services\DokuTopupService;
+use App\Contracts\TopupGateway;
+use App\Services\Gateways\TopupGatewayManager;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -43,12 +44,18 @@ class ReconcileDokuTopups extends Command
 
     protected $description = 'Cek Status DOKU untuk tagihan pending yang notification-nya tidak pernah datang';
 
-    public function handle(DokuTopupService $doku): int
+    public function handle(TopupGatewayManager $manager): int
     {
-        if (! $doku->available()) {
-            $this->info('DOKU tidak dikonfigurasi — tidak ada yang diperiksa.');
+        // Gateway aktif mengikuti KANTIN_DOKU_MODE — sapuan ini tidak boleh
+        // menanyakan Check Status dengan protokol yang salah saat mode ganti.
+        $gateway = $manager->tryResolve();
+
+        if ($gateway === null || ! $gateway->available()) {
+            $this->info('Gateway topup tidak tersedia — tidak ada yang diperiksa.');
             return self::SUCCESS;
         }
+
+        $method = $gateway::method();
 
         $minutes = max(1, (int) $this->option('minutes'));
         $limit = max(1, (int) $this->option('limit'));
@@ -58,7 +65,7 @@ class ReconcileDokuTopups extends Command
         // halaman bayar, dan Check Status yang terlalu cepat hanya membuang
         // request. Lima menit cukup untuk pembayaran VA/QRIS yang normal.
         $query = Topup::query()
-            ->where('payment_method', DokuTopupService::METHOD)
+            ->where('payment_method', $method)
             ->where('status', Topup::STATUS_PENDING)
             ->where('created_at', '<=', $cutoff)
             ->orderBy('id')
@@ -87,7 +94,7 @@ class ReconcileDokuTopups extends Command
                 // syncFromStatus() melakukan sendiri seluruh pemeriksaan:
                 // status masih pending → Check Status → invoice & nominal cocok
                 // → creditTopup(). Idempotent terhadap notification.
-                if ($doku->syncFromStatus($topup)) {
+                if ($gateway->syncFromStatus($topup)) {
                     $credited++;
 
                     $this->line('  lunas  ' . $topup->order_id

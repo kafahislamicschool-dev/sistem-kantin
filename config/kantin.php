@@ -45,9 +45,7 @@ return [
         //
         //   checkout — DOKU Checkout non-SNAP (halaman bayar DOKU). Perilaku
         //              yang berjalan sekarang. DEFAULT.
-        //   snap     — DOKU SNAP Direct API. BELUM diimplementasikan; memilih
-        //              mode ini membuat TopupGatewayManager MELEMPAR exception
-        //              dengan sengaja, bukan diam-diam jatuh ke checkout.
+        //   snap     — DOKU SNAP Direct API (VA DGPC) via DokuSnapGateway.
         //
         // Dibaca lewat App\Services\Gateways\TopupGatewayManager. Jangan
         // memanggil DokuTopupService langsung dari kode baru — pakai kontrak
@@ -76,6 +74,24 @@ return [
         // berbeda dari dokumentasi, jangan matikan ini tanpa menggantinya
         // dengan pemeriksaan lain — Check Status tetap jadi bukti uang.
         'verify_signature' => env('DOKU_VERIFY_SIGNATURE', true),
+
+        // -----------------------------------------------------------------
+        // SNAP Direct API (mode=snap)
+        // -----------------------------------------------------------------
+        // Client ID & Secret Key SNAP dipakai ulang dari doku.client_id /
+        // doku.secret_key (sandbox DOKU memakai pasangan yang sama).
+        // Private key RSA: kita yang generate, public key-nya terdaftar di
+        // Dashboard DOKU → Merchant Public Key. Isi file TIDAK pernah dicetak.
+        'snap' => [
+            'private_key_path' => env('DOKU_SNAP_PRIVATE_KEY_PATH'),
+            'doku_public_key_path' => env('DOKU_SNAP_DOKU_PUBLIC_KEY_PATH'),
+            // Channel VA SNAP yang dipakai (hanya VIRTUAL_ACCOUNT_BCA yang
+            // terbukti di sandbox kita). Nilai lain tanpa pengujian = risiko.
+            'channel' => env('DOKU_SNAP_CHANNEL', 'VIRTUAL_ACCOUNT_BCA'),
+            // Umur cache access token B2B (detik). Token DOKU 900s, cache
+            // sengaja lebih pendek supaya refresh sebelum kedaluwarsa.
+            'token_cache_seconds' => (int) env('DOKU_SNAP_TOKEN_CACHE', 720),
+        ],
     ],
 
     // reCAPTCHA login

@@ -4,6 +4,7 @@ namespace App\Services\Gateways;
 
 use App\Contracts\TopupGateway;
 use App\Services\DokuTopupService;
+use App\Services\Gateways\DokuSnapGateway;
 use InvalidArgumentException;
 
 /**
@@ -18,12 +19,9 @@ use InvalidArgumentException;
  * ----
  *   checkout (default) — DOKU Checkout non-SNAP via halaman bayar DOKU.
  *                        Ini perilaku yang berjalan sekarang.
- *   snap               — DOKU SNAP Direct API. BELUM ADA implementasinya;
- *                        sengaja MELEMPAR EXCEPTION, bukan diam-diam jatuh
- *                        ke checkout. Kalau seseorang menyalakan mode ini
- *                        sebelum gateway SNAP siap, lebih baik gagal terang-
- *                        terangan di log daripada ortu melihat halaman bayar
- *                        yang tidak pernah bisa dikredit.
+ *   snap               — DOKU SNAP Direct API (VA DGPC) via DokuSnapGateway.
+ *                        Get Token B2B asimetris (RSA) + signature simetris
+ *                        HMAC-SHA512. Konfigurasi: config kantin.doku.snap.*
  *
  * MENGAPA TIDAK ADA FALLBACK
  * --------------------------
@@ -36,7 +34,7 @@ final class TopupGatewayManager
     /** Mode DOKU Checkout non-SNAP (halaman bayar DOKU). */
     public const MODE_CHECKOUT = 'checkout';
 
-    /** Mode DOKU SNAP Direct API (belum diimplementasikan). */
+    /** Mode DOKU SNAP Direct API (DokuSnapGateway). */
     public const MODE_SNAP = 'snap';
 
     public function mode(): string
@@ -57,11 +55,7 @@ final class TopupGatewayManager
         return match ($this->mode()) {
             self::MODE_CHECKOUT => app(DokuTopupService::class),
 
-            self::MODE_SNAP => throw new InvalidArgumentException(
-                'Mode DOKU SNAP dipilih (KANTIN_DOKU_MODE=snap) tetapi gateway SNAP belum '
-                . 'diimplementasikan. Kembalikan ke "checkout" atau selesaikan '
-                . 'DokuSnapGateway lebih dulu.'
-            ),
+            self::MODE_SNAP => app(DokuSnapGateway::class),
 
             default => throw new InvalidArgumentException(
                 'Mode gateway topup tidak dikenal: "' . $this->mode() . '". '

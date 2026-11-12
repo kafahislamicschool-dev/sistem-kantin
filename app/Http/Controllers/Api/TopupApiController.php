@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\Topup;
-use App\Services\DokuTopupService;
+use App\Services\Gateways\TopupGatewayManager;
 use App\Support\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Log;
 class TopupApiController extends Controller
 {
     public function __construct(
-        private DokuTopupService $doku
+        private TopupGatewayManager $gateways
     ) {
     }
 
@@ -61,15 +61,19 @@ class TopupApiController extends Controller
         // GERBANG TOGGLE ADMIN: metode yang dinonaktifkan di menu Setting harus
         // ditolak juga di API. Aplikasi Android bisa memanggil endpoint ini
         // langsung, jadi menyembunyikan radio di portal web saja tidak cukup.
-        if (! PaymentMethod::isEnabled(DokuTopupService::METHOD)) {
+        if (! PaymentMethod::isEnabled($gateway::method())) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pembayaran online sedang dinonaktifkan admin. Silakan gunakan topup manual.',
             ], 503);
         }
 
-        // FAIL-CLOSED: payment gateway belum dikonfigurasi → jangan buat trx.
-        if (! $this->doku->available()) {
+        // FAIL-CLOSED: gateway belum dikonfigurasi / mode tidak bisa
+        // diselesaikan → jangan buat trx (tryResolve: mode salah cukup tidak
+        // ditawarkan, bukan 500).
+        $gateway = $this->gateways->tryResolve();
+
+        if ($gateway === null || ! $gateway->available()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pembayaran online belum tersedia. Silakan gunakan topup manual.'
@@ -85,11 +89,11 @@ class TopupApiController extends Controller
         $topup->student_id = $student->id;
         $topup->parent_id = $user->id;
         $topup->amount = (float) $request->amount;
-        $topup->payment_method = DokuTopupService::METHOD;
+        $topup->payment_method = $gateway::method();
         $topup->status = Topup::STATUS_PENDING;
         $topup->save();
 
-        $payment = $this->doku->createPayment($topup);
+        $payment = $gateway->createPayment($topup);
 
         if ($payment === null) {
             // Jangan tinggalkan baris pending tanpa tautan bayar.
@@ -129,7 +133,13 @@ class TopupApiController extends Controller
             ? (array) $request->json()->all()
             : (array) $request->post();
 
-        [$httpStatus, $body] = $this->doku->handleNotification(
+        $gateway = $this->gateways->tryResolve();
+
+        if ($gateway === null) {
+            return response()->json(['status' => 'error', 'message' => 'Gateway unavailable'], 503);
+        }
+
+        [$httpStatus, $body] = $gateway->handleNotification(
             $payload,
             $request->headers->all(),
             (string) $request->getContent()
