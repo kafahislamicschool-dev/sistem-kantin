@@ -33,6 +33,11 @@ class Topup extends Model
         // tidak pernah dari request user.
         'paid_at',
         'gateway_trx_id',
+        // Identitas channel pembayaran gateway (mis. VIRTUAL_ACCOUNT_BANK_BCA),
+        // bank di baliknya, dan nomor VA yang dibayar. Hanya diisi server.
+        'gateway_channel',
+        'gateway_acquirer',
+        'gateway_va_number',
     ];
 
     protected $casts = [

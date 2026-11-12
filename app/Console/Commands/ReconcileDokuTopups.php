@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Topup;
 use App\Services\DokuTopupService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Menyelamatkan pembayaran DOKU yang notification-nya tidak pernah datang.
@@ -77,6 +78,7 @@ class ReconcileDokuTopups extends Command
 
         $credited = 0;
         $checked = 0;
+        $failed = [];
 
         foreach ($candidates as $topup) {
             $checked++;
@@ -94,7 +96,36 @@ class ReconcileDokuTopups extends Command
             } catch (\Throwable $e) {
                 // Satu tagihan bermasalah tidak boleh menghentikan sapuan.
                 $this->warn('  gagal  ' . $topup->order_id . ' — ' . $e->getMessage());
+                $failed[] = ['order_id' => $topup->order_id, 'reason' => $e->getMessage()];
             }
+        }
+
+        // ------------------------------------------------------------------
+        // JEJAK PERMANEN.
+        //
+        // Cron menjalankan perintah ini dengan output dibuang ke /dev/null,
+        // sehingga tanpa blok ini sapuan berjalan buta: saat ortu mengeluh
+        // "sudah bayar tapi saldo tidak masuk", tidak ada bukti kapan sapuan
+        // terakhir jalan dan apa hasilnya.
+        //
+        // Sengaja memakai level WARNING untuk kredit berhasil, bukan INFO:
+        // LOG_LEVEL produksi adalah 'warning', sehingga INFO tidak pernah
+        // ditulis. Hanya peristiwa yang layak ditanyakan yang dicatat, dan
+        // hanya bila memang ada kegiatan (bukan 288 baris kosong per hari).
+        // ------------------------------------------------------------------
+        if ($credited > 0) {
+            Log::warning('Doku reconcile: saldo dikreditkan tanpa notification.', [
+                'diperiksa' => $checked,
+                'dikreditkan' => $credited,
+            ]);
+        }
+
+        if ($failed !== []) {
+            Log::error('Doku reconcile: ada tagihan yang gagal diperiksa.', [
+                'diperiksa' => $checked,
+                'gagal' => count($failed),
+                'rincian' => $failed,
+            ]);
         }
 
         $this->info("Diperiksa {$checked} tagihan DOKU, {$credited} dikreditkan.");

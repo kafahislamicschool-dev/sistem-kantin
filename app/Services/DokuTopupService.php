@@ -391,7 +391,11 @@ class DokuTopupService
         //    $verifiedFunds=true: status & nominal sudah dibuktikan server DOKU,
         //    sehingga pembayaran telat (status lokal 'expired') tetap dikredit.
         $trxId = $verified['trx_id'] !== '' ? $verified['trx_id'] : $invoiceNumber;
-        $credited = $this->creditTopup($topup, $trxId, true);
+        $credited = $this->creditTopup($topup, $trxId, true, [
+            'channel' => (string) ($verified['channel'] ?? ''),
+            'acquirer' => (string) ($verified['acquirer'] ?? ''),
+            'va_number' => (string) ($verified['va_number'] ?? ''),
+        ]);
 
         return [200, ['status' => 'ok', 'credited' => $credited]];
     }
@@ -479,7 +483,11 @@ class DokuTopupService
 
         $trxId = $verified['trx_id'] !== '' ? $verified['trx_id'] : (string) $topup->order_id;
 
-        return $this->creditTopup($topup, $trxId, true);
+        return $this->creditTopup($topup, $trxId, true, [
+            'channel' => (string) ($verified['channel'] ?? ''),
+            'acquirer' => (string) ($verified['acquirer'] ?? ''),
+            'va_number' => (string) ($verified['va_number'] ?? ''),
+        ]);
     }
 
     /**
@@ -625,12 +633,23 @@ class DokuTopupService
         $invoice = trim((string) ($json['order']['invoice_number'] ?? ''));
         $trxId = trim((string) ($json['transaction']['original_request_id'] ?? ''));
 
+        // Identitas channel pembayaran. DOKU mengirimkannya lengkap, tetapi
+        // sebelumnya dibuang sehingga pertanyaan "siswa bayar lewat bank apa"
+        // tidak bisa dijawab dari database. Disimpan mentah (tanpa pemetaan
+        // lokal) supaya tidak ada tafsir yang bisa salah.
+        $channel = trim((string) ($json['channel']['id'] ?? ''));
+        $acquirer = trim((string) ($json['acquirer']['id'] ?? ($json['acquirer']['name'] ?? '')));
+        $vaNumber = trim((string) ($json['virtual_account_info']['virtual_account_number'] ?? ''));
+
         return [
             'status' => $status,
             'paid' => $status === self::STATUS_SUCCESS,
             'amount' => $status === self::STATUS_SUCCESS ? $amount : 0.0,
             'invoice' => $invoice,
             'trx_id' => $trxId,
+            'channel' => $channel,
+            'acquirer' => $acquirer,
+            'va_number' => $vaNumber,
         ];
     }
 
@@ -645,9 +664,13 @@ class DokuTopupService
      * tagihan berstatus 'expired' (pembayaran telat) boleh tetap dikredit;
      * tanpa bukti, tagihan 'expired' ditolak (uang belum tentu ada).
      */
-    public function creditTopup(Topup $topup, string $trxId = '', bool $verifiedFunds = false): bool
-    {
-        return DB::transaction(function () use ($topup, $trxId, $verifiedFunds): bool {
+    public function creditTopup(
+        Topup $topup,
+        string $trxId = '',
+        bool $verifiedFunds = false,
+        array $channel = [],
+    ): bool {
+        return DB::transaction(function () use ($topup, $trxId, $verifiedFunds, $channel): bool {
             $locked = Topup::where('order_id', $topup->order_id)->lockForUpdate()->first();
 
             if (! $locked) {
@@ -707,6 +730,20 @@ class DokuTopupService
             $locked->status = Topup::STATUS_SUCCESS;
             $locked->paid_at = $paidAt;
             $locked->gateway_trx_id = $trxId !== '' ? $trxId : $locked->gateway_trx_id;
+
+            // Jejak channel pembayaran. Hanya ditulis bila gateway benar-benar
+            // menyebutkannya, dan tidak pernah menimpa nilai lama dengan kosong
+            // (notification dan Check Status bisa datang dari sumber berbeda).
+            if (! empty($channel['channel'])) {
+                $locked->gateway_channel = $channel['channel'];
+            }
+            if (! empty($channel['acquirer'])) {
+                $locked->gateway_acquirer = $channel['acquirer'];
+            }
+            if (! empty($channel['va_number'])) {
+                $locked->gateway_va_number = $channel['va_number'];
+            }
+
             $locked->reviewed_at = $paidAt;
             $locked->review_note = ($lateExpired ? 'Pembayaran TELAT setelah kedaluwarsa' : 'Pembayaran Doku terverifikasi')
                 . ($trxId !== '' ? ' (trx:' . $trxId . ')' : '');
