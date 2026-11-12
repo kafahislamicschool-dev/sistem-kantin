@@ -594,13 +594,33 @@ class DokuSnapGateway implements TopupGateway
             return null;
         }
 
+        // DOKU MEWAJIBKAN partnerServiceId + customerNo pada Check Status
+        // (tanpa keduanya: 4002602 "Invalid Mandatory Field"). Keduanya
+        // diturunkan dari nomor VA: 8 karakter pertama = partnerServiceId
+        // (left-pad spasi), sisanya = customerNo.
+        if (strlen($virtualAccountNo) <= 8) {
+            Log::error('SNAP Check Status DITOLAK: nomor VA tidak valid.', [
+                'va' => $virtualAccountNo,
+            ]);
+
+            return null;
+        }
+
+        $partnerServiceId = substr($virtualAccountNo, 0, 8);
+        $customerNo = substr($virtualAccountNo, 8);
+
+        // inquiryRequestId SENGAJA tidak dikirim: menurut dokumen DOKU, bila
+        // tidak dikirim maka DOKU mengembalikan transaksi berdasarkan
+        // virtualAccountNo. Mengirimnya justru menghasilkan 4042601.
         $body = [
+            'partnerServiceId' => $partnerServiceId,
+            'customerNo' => $customerNo,
             'virtualAccountNo' => $virtualAccountNo,
-            'additionalInfo' => [
-                'channel' => 'VIRTUAL_ACCOUNT_BCA',
-            ],
         ];
 
+        // additionalInfo SENGAJA tidak dikirim: opsional untuk Check Status,
+        // dan mengirim channel yang salah membuat status VA channel lain
+        // tidak ketemu.
         $bodyJson = (string) json_encode($body, JSON_UNESCAPED_SLASHES);
         $headers = $this->snapHeaders('POST', self::PATH_STATUS, $bodyJson, $token);
 
@@ -626,10 +646,26 @@ class DokuSnapGateway implements TopupGateway
         }
 
         $vaData = $result['virtualAccountData'] ?? [];
-        $status = strtoupper((string) ($result['paymentFlag'] ?? ($result['trxStatus'] ?? ($vaData['paymentFlag'] ?? ''))));
-        $paid = $status === self::TRX_SUCCESS || $status === 'SUCCESS';
 
-        $amount = (float) ($vaData['paidAmount']['value'] ?? ($vaData['totalAmount']['value'] ?? 0));
+        // BUKTI LUNAS. PENTING: paidAmount SUDAH terisi walau status masih
+        // Pending (terbukti di sandbox 2026-11-12), jadi nominal TIDAK BISA
+        // dipakai sebagai penanda lunas. Yang dipakai:
+        //   1. paymentRequestId — menurut dokumen DOKU "Mandatory if Payment
+        //      happened"; kosong = belum ada pembayaran.
+        //   2. paymentFlagReason — "Pending"/"Belum Terbayar" = belum lunas.
+        $paymentRequestId = trim((string) ($vaData['paymentRequestId'] ?? ''));
+        $reasonEn = strtolower(trim((string) ($vaData['paymentFlagReason']['english'] ?? '')));
+        $reasonId = strtolower(trim((string) ($vaData['paymentFlagReason']['indonesia'] ?? '')));
+
+        $looksPending = $reasonEn === 'pending'
+            || str_contains($reasonId, 'belum')
+            || str_contains($reasonEn, 'pending');
+
+        $paid = $paymentRequestId !== '' || ($reasonEn !== '' && ! $looksPending);
+
+        $status = $paid ? 'SUCCESS' : 'PENDING';
+
+        $amount = (float) ($vaData['paidAmount']['value'] ?? 0);
 
         return [
             'status' => $status !== '' ? $status : 'UNKNOWN',
