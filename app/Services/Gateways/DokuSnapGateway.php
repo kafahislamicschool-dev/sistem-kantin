@@ -390,8 +390,14 @@ class DokuSnapGateway implements TopupGateway
             return null;
         }
 
+        // SNAP TIDAK punya halaman checkout/redirect. Yang dikembalikan DOKU
+        // adalah nomor VA + tautan "How to Pay" (instruksi bayar). Tautan itu
+        // yang dipakai sebagai url supaya alur controller (redirect + tombol
+        // "Lanjutkan Pembayaran") tetap bekerja tanpa perubahan.
+        $howToPay = (string) ($result['virtualAccountData']['additionalInfo']['howToPayPage'] ?? '');
+
         return [
-            'url' => null,
+            'url' => str_starts_with($howToPay, 'https://') ? $howToPay : null,
             // session_id menyimpan nomor VA yang ditampilkan ke ortu.
             'session_id' => $va,
             // request_id = trxId kita (dipakai Check Status sebagai kunci).
