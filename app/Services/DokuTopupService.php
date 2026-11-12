@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\TopupGateway;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Models\WalletLog;
@@ -43,9 +44,21 @@ use Illuminate\Support\Str;
  * CATATAN STATUS (2026-11-07): sandbox DOKU sedang error, jadi integrasi ini
  * BELUM diuji end-to-end. Semua jalur gagal dibuat menutup (fail-closed).
  */
-class DokuTopupService
+class DokuTopupService implements TopupGateway
 {
     public const METHOD = 'doku';
+
+    /**
+     * Nama metode menurut kontrak TopupGateway.
+     *
+     * Sengaja mengembalikan konstanta yang sama dengan METHOD supaya
+     * PaymentMethod::DOKU, validasi lama, dan data di kolom
+     * topups.payment_method tetap konsisten. Jangan diubah tanpa migrasi data.
+     */
+    public static function method(): string
+    {
+        return self::METHOD;
+    }
 
     /** Status transaksi DOKU yang berarti UANG SUDAH DITERIMA. */
     private const STATUS_SUCCESS = 'SUCCESS';

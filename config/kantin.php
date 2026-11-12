@@ -41,6 +41,20 @@ return [
     //  - Sandbox DOKU sedang bermasalah (2026-11-07), jadi integrasi ini belum
     //               bisa diuji end-to-end. Kode sengaja dibuat fail-closed.
     'doku' => [
+        // Mode integrasi DOKU.
+        //
+        //   checkout — DOKU Checkout non-SNAP (halaman bayar DOKU). Perilaku
+        //              yang berjalan sekarang. DEFAULT.
+        //   snap     — DOKU SNAP Direct API. BELUM diimplementasikan; memilih
+        //              mode ini membuat TopupGatewayManager MELEMPAR exception
+        //              dengan sengaja, bukan diam-diam jatuh ke checkout.
+        //
+        // Dibaca lewat App\Services\Gateways\TopupGatewayManager. Jangan
+        // memanggil DokuTopupService langsung dari kode baru — pakai kontrak
+        // App\Contracts\TopupGateway agar perpindahan ke SNAP tidak menyentuh
+        // pemanggil.
+        'mode' => env('KANTIN_DOKU_MODE', 'checkout'),
+
         'client_id' => env('DOKU_CLIENT_ID'),
         'secret_key' => env('DOKU_SECRET_KEY'),
         // Sandbox: https://api-sandbox.doku.com — Production: https://api.doku.com

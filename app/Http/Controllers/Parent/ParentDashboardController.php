@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Parent;
 
+use App\Contracts\TopupGateway;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Services\DokuTopupService;
+use App\Services\Gateways\TopupGatewayManager;
 use App\Support\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -321,7 +323,9 @@ class ParentDashboardController extends Controller
         // menyuruh ortu membayar lagi, tanyakan dulu ke Check Status: kalau
         // ternyata sudah lunas, uangnya masuk sekarang, bukan hilang.
         if ($topup->payment_method === DokuTopupService::METHOD) {
-            app(DokuTopupService::class)->syncFromStatus($topup);
+            // Lewat kontrak, bukan kelas konkret: saat mode berganti ke SNAP,
+            // blok ini tidak perlu diubah.
+            $this->gatewayService(DokuTopupService::METHOD)?->syncFromStatus($topup);
             $topup->refresh();
         }
 
@@ -388,9 +392,9 @@ class ParentDashboardController extends Controller
      */
     private function syncPendingDokuTopups(int $parentId): void
     {
-        $doku = app(DokuTopupService::class);
+        $doku = $this->resolveGateway();
 
-        if (! $doku->available()) {
+        if (! $doku instanceof TopupGateway || ! $doku->available()) {
             return;
         }
 
@@ -420,12 +424,30 @@ class ParentDashboardController extends Controller
      * berikutnya tidak perlu menyentuh tiga blok kode yang berbeda (submit,
      * resume, dan rebuild) dan tidak ada yang tertinggal.
      */
-    private function gatewayService(string $method): DokuTopupService|null
+    /**
+     * Selesaikan gateway untuk sebuah metode lewat kontrak TopupGateway.
+     *
+     * Mengembalikan null bila mode gateway salah konfigurasi, supaya jalur
+     * tampilan tidak 500 hanya karena salah setelan.
+     */
+    private function gatewayService(string $method): TopupGateway|null
     {
         return match ($method) {
-            DokuTopupService::METHOD => app(DokuTopupService::class),
+            DokuTopupService::METHOD => $this->resolveGateway(),
             default => null,
         };
+    }
+
+    /**
+     * Selesaikan implementasi gateway dari TopupGatewayManager.
+     *
+     * Default-nya DOKU Checkout. Saat KANTIN_DOKU_MODE=snap dan gateway SNAP
+     * sudah ada, hanya manager yang berubah — seluruh controller ini tetap
+     * memakai kontrak yang sama.
+     */
+    private function resolveGateway(): ?TopupGateway
+    {
+        return app(TopupGatewayManager::class)->tryResolve();
     }
 
     /**
@@ -652,7 +674,9 @@ class ParentDashboardController extends Controller
      */
     private function onlinePaymentAvailable(): bool
     {
-        return app(DokuTopupService::class)->available();
+        $gateway = $this->resolveGateway();
+
+        return $gateway instanceof TopupGateway && $gateway->available();
     }
 
     /**
