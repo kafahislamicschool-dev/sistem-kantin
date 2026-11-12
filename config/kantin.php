@@ -85,9 +85,30 @@ return [
         'snap' => [
             'private_key_path' => env('DOKU_SNAP_PRIVATE_KEY_PATH'),
             'doku_public_key_path' => env('DOKU_SNAP_DOKU_PUBLIC_KEY_PATH'),
-            // Channel VA SNAP yang dipakai (hanya VIRTUAL_ACCOUNT_BCA yang
-            // terbukti di sandbox kita). Nilai lain tanpa pengujian = risiko.
+            // Channel VA SNAP yang dipakai. Semua channel di bawah sudah
+            // diuji Create VA di sandbox (2002700 Successful).
             'channel' => env('DOKU_SNAP_CHANNEL', 'VIRTUAL_ACCOUNT_BCA'),
+
+            // Peta channel SNAP. WAJIB per-channel, diambil dari Dashboard
+            // DOKU → Configuration → Virtual Account → Configure:
+            //
+            //   partnerServiceId = Merchant BIN (8 char, left-pad SPASI)
+            //   customerNo       = Prefix Customer + digit acak
+            //
+            // JANGAN memakai "Partner Service ID" (contoh BCA 19008) sebagai
+            // partnerServiceId — DOKU menolaknya 4032715 "Combination of
+            // partnerServiceId, customerNo, and virtualAccountNo". Yang benar
+            // adalah Merchant BIN (contoh BCA 190089). Bukti uji 2026-11-12.
+            //
+            // Panjang customerNo maksimum 9 digit untuk BIN 6 digit (VA total
+            // 16 digit); lebih dari itu ditolak 4032715.
+            'channels' => [
+                'VIRTUAL_ACCOUNT_BCA' => ['merchant_bin' => env('DOKU_SNAP_BIN_BCA', '190089'), 'prefix' => env('DOKU_SNAP_PREFIX_BCA', '9')],
+                'VIRTUAL_ACCOUNT_BANK_MANDIRI' => ['merchant_bin' => env('DOKU_SNAP_BIN_MANDIRI', '861880'), 'prefix' => env('DOKU_SNAP_PREFIX_MANDIRI', '0')],
+                'VIRTUAL_ACCOUNT_BSI' => ['merchant_bin' => env('DOKU_SNAP_BIN_BSI', '202020'), 'prefix' => env('DOKU_SNAP_PREFIX_BSI', '2')],
+                'VIRTUAL_ACCOUNT_BNI' => ['merchant_bin' => env('DOKU_SNAP_BIN_BNI', '84923'), 'prefix' => env('DOKU_SNAP_PREFIX_BNI', '3')],
+                'VIRTUAL_ACCOUNT_BRI' => ['merchant_bin' => env('DOKU_SNAP_BIN_BRI', '139256'), 'prefix' => env('DOKU_SNAP_PREFIX_BRI', '6')],
+            ],
             // Umur cache access token B2B (detik). Token DOKU 900s, cache
             // sengaja lebih pendek supaya refresh sebelum kedaluwarsa.
             'token_cache_seconds' => (int) env('DOKU_SNAP_TOKEN_CACHE', 720),

@@ -33,3 +33,6 @@ Thumbs.db
 # File backup konfigurasi lokal (jangan pernah masuk repo)
 *.bak-*
 .env.bak*
+
+# Kunci RSA SNAP DOKU (private/public key) — JANGAN pernah masuk repo
+/storage/keys/

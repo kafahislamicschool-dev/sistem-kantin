@@ -126,6 +126,60 @@ class DokuSnapGateway implements TopupGateway
     }
 
     // ------------------------------------------------------------------
+    // 0b. PETA CHANNEL (Merchant BIN per bank)
+    // ------------------------------------------------------------------
+
+    /** Channel VA SNAP aktif (env DOKU_SNAP_CHANNEL). */
+    private function channel(): string
+    {
+        $channel = trim((string) config('kantin.doku.snap.channel', 'VIRTUAL_ACCOUNT_BCA'));
+
+        return $channel !== '' ? $channel : 'VIRTUAL_ACCOUNT_BCA';
+    }
+
+    /**
+     * Merchant BIN channel aktif, dari config kantin.doku.snap.channels.
+     *
+     * PENTING: yang dipakai sebagai partnerServiceId adalah MERCHANT BIN
+     * (contoh BCA 190089), BUKAN "Partner Service ID" di dashboard (19008).
+     * Memakai Partner Service ID menghasilkan 4032715.
+     */
+    private function channelMerchantBin(string $channel): string
+    {
+        $bin = (string) config("kantin.doku.snap.channels.{$channel}.merchant_bin", '');
+
+        return trim($bin);
+    }
+
+    /** Prefix Customer channel aktif (digit pertama customerNo). */
+    private function channelCustomerPrefix(string $channel): string
+    {
+        $prefix = (string) config("kantin.doku.snap.channels.{$channel}.prefix", '');
+
+        return trim($prefix);
+    }
+
+    /**
+     * customerNo = Prefix Customer + digit acak, panjang maksimum 9 digit.
+     *
+     * Batas 9 digit terbukti dari uji sandbox 2026-11-12: custLen 6-9 →
+     * 2002700 Successful, custLen >= 10 → 4032715.
+     */
+    private function generateCustomerNo(string $prefix): string
+    {
+        $maxLength = 9;
+        $prefix = substr($prefix, 0, $maxLength);
+        $needed = max(0, $maxLength - strlen($prefix));
+        $digits = '';
+
+        for ($i = 0; $i < $needed; $i++) {
+            $digits .= (string) random_int(0, 9);
+        }
+
+        return $prefix . $digits;
+    }
+
+    // ------------------------------------------------------------------
     // 0. SIGNATURE
     // ------------------------------------------------------------------
 
@@ -276,21 +330,41 @@ class DokuSnapGateway implements TopupGateway
         $student = $topup->student;
         $dueMinutes = max(1, (int) config('kantin.doku.payment_due_minutes', 60));
 
-        // DGPC: partnerServiceId/customerNo dikosongkan — DOKU yang menerbitkan
-        // nomor VA (BIN milik DOKU). trxId = order_id kita (idempotency key).
+        $channel = $this->channel();
+        $bin = $this->channelMerchantBin($channel);
+        $prefix = $this->channelCustomerPrefix($channel);
+
+        if ($bin === '' || $prefix === '') {
+            Log::error('SNAP createPayment DITOLAK: channel belum terdaftar di peta channels.', [
+                'order_id' => $topup->order_id,
+                'channel' => $channel,
+            ]);
+
+            return null;
+        }
+
+        // partnerServiceId = MERCHANT BIN (bukan Partner Service ID) — di-pad
+        // SPASI di kiri sampai 8 karakter. customerNo = Prefix Customer + digit
+        // acak, panjang maksimum 9 digit (VA total 16 digit). trxId = order_id
+        // kita (idempotency key).
+        $partnerServiceId = str_pad($bin, 8, ' ', STR_PAD_LEFT);
+        $customerNo = $this->generateCustomerNo($prefix);
+
         $body = [
-            'partnerServiceId' => '',
-            'customerNo' => '',
+            'partnerServiceId' => $partnerServiceId,
+            'customerNo' => $customerNo,
+            'virtualAccountNo' => $partnerServiceId . $customerNo,
             'virtualAccountName' => mb_substr((string) ($student?->name ?? 'Wali Murid'), 0, 255),
             'virtualAccountEmail' => (string) ($student?->user?->email ?? 'kantin@kaffahislamicschool.sch.id'),
             'trxId' => (string) $topup->order_id,
+            'virtualAccountTrxType' => 'C',
             'totalAmount' => [
                 'value' => number_format($amount, 2, '.', ''),
                 'currency' => 'IDR',
             ],
             'expiredDate' => now()->utc()->addMinutes($dueMinutes)->format('Y-m-d\TH:i:s\Z'),
             'additionalInfo' => [
-                'channel' => 'VIRTUAL_ACCOUNT_BCA',
+                'channel' => $channel,
             ],
         ];
 
