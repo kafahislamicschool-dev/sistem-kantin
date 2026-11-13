@@ -350,10 +350,28 @@ class DokuSnapGateway implements TopupGateway
 
     public function resumePayment(Topup $topup): ?array
     {
-        // VA DGPC: membuat ulang = register VA dengan trxId yang sama, DOKU
-        // mengembalikan nomor VA yang sama persis — aman untuk "Lanjutkan
-        // Pembayaran".
-        return $this->createPayment($topup);
+        // VA SNAP TIDAK BOLEH dibuat ulang. create-va dengan trxId yang sama
+        // ditolak DOKU dengan "4042718 Inconsistent Request" (terbukti di
+        // sandbox 2026-11-13), sehingga tombol "Lanjutkan Pembayaran" selalu
+        // gagal bila memanggil createPayment() lagi. Nomor VA yang sudah
+        // terbit tetap berlaku sampai expiredDate-nya, jadi cukup dikembalikan.
+        $va = trim((string) ($topup->gateway_session_id ?? ''));
+
+        if ($va === '') {
+            // Belum pernah terbit sama sekali — baru di sini createPayment() sah.
+            return $this->createPayment($topup);
+        }
+
+        return [
+            'url' => (string) ($topup->payment_url ?? ''),
+            'session_id' => $va,
+            'request_id' => (string) $topup->order_id,
+            // SNAP = gateway direct: aplikasi menampilkan nomor VA sendiri,
+            // tidak melempar ortu ke halaman checkout pihak ketiga.
+            'direct' => true,
+            'va_number' => $va,
+            'channel' => (string) ($topup->gateway_channel ?? ''),
+        ];
     }
 
     /**
@@ -467,6 +485,13 @@ class DokuSnapGateway implements TopupGateway
             'session_id' => $va,
             // request_id = trxId kita (dipakai Check Status sebagai kunci).
             'request_id' => (string) $topup->order_id,
+            // SNAP adalah gateway DIRECT: nomor VA ditampilkan aplikasi kita
+            // sendiri, bukan dialihkan ke halaman checkout DOKU. Tanpa penanda
+            // ini controller akan me-redirect ortu ke halaman "How to Pay"
+            // pihak ketiga yang tidak punya jalan kembali ke aplikasi.
+            'direct' => true,
+            'va_number' => $va,
+            'channel' => $channel,
         ];
     }
 

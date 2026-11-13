@@ -327,6 +327,13 @@ class ParentDashboardController extends Controller
         }
         $topup->save();
 
+        // GATEWAY DIRECT (SNAP): tidak ada halaman checkout pihak ketiga dan
+        // tidak ada tombol "kembali" dari sana. Ortu dibawa ke halaman bayar
+        // MILIK KITA yang menampilkan nomor VA dan memantau pembayaran sendiri.
+        if (! empty($payment['direct'])) {
+            return redirect()->route('parent.topup.pay', $topup);
+        }
+
         return redirect()->away($payment['url']);
     }
 
@@ -395,10 +402,90 @@ class ParentDashboardController extends Controller
             }
             $topup->save();
             $topup->refresh();
+
+            if (! empty($rebuilt['direct'])) {
+                return redirect()->route('parent.topup.pay', $topup);
+            }
+        }
+
+        // Gateway direct (SNAP): nomor VA ditampilkan halaman kita sendiri.
+        if ($topup->payment_method === DokuTopupService::METHOD
+            && trim((string) $topup->gateway_session_id) !== '') {
+            return redirect()->route('parent.topup.pay', $topup);
         }
 
         // Gateway selalu redirect keluar ke halaman checkout-nya.
         return redirect()->away($topup->payment_url);
+    }
+
+    /**
+     * Halaman bayar VA milik aplikasi (gateway direct/SNAP).
+     *
+     * MENGAPA ADA: halaman "How to Pay" DOKU tidak punya tautan kembali ke
+     * portal. Tanpa halaman ini ortu terdampar di situs DOKU setelah membayar
+     * dan saldo baru masuk ketika dia kebetulan membuka riwayat.
+     */
+    public function showPayment(Request $request, Topup $topup)
+    {
+        abort_unless((int) $topup->parent_id === (int) $request->user()->id, 403,
+            'Anda tidak berhak mengakses tagihan ini.');
+
+        $student = $topup->student;
+        abort_if($student === null, 404);
+        $this->ensureOwns($student);
+
+        // Cek sekali saat halaman dibuka: ortu mungkin baru kembali dari bank.
+        if ($topup->status === Topup::STATUS_PENDING) {
+            try {
+                $this->gatewayService(DokuTopupService::METHOD)?->syncFromStatus($topup);
+                $topup->refresh();
+            } catch (\Throwable $e) {
+                \Log::warning('SNAP sync saat buka halaman bayar gagal: ' . $e->getMessage(), [
+                    'order_id' => $topup->order_id,
+                ]);
+            }
+        }
+
+        return view('parent.topup-pay', [
+            'topup' => $topup,
+            'student' => $student,
+            'vaNumber' => trim((string) $topup->gateway_session_id),
+            'bankLabel' => DokuSnapGateway::selectableChannels()[$topup->gateway_channel] ?? 'Virtual Account',
+            'statusUrl' => route('parent.topup.status', $topup),
+            'dashboardUrl' => route('parent.dashboard', ['child_id' => $student->id]),
+            'howToPay' => (string) $topup->payment_url,
+        ]);
+    }
+
+    /**
+     * Polling status untuk halaman bayar.
+     *
+     * Sengaja memanggil syncFromStatus() (Check Status ke DOKU) alih-alih
+     * hanya membaca kolom status: DOKU tidak mengirim notification untuk VA,
+     * jadi kolom status hanya berubah kalau ada yang menanyakannya.
+     */
+    public function paymentStatus(Request $request, Topup $topup)
+    {
+        abort_unless((int) $topup->parent_id === (int) $request->user()->id, 403);
+
+        if ($topup->status === Topup::STATUS_PENDING && ! $topup->isExpired()) {
+            try {
+                $this->gatewayService(DokuTopupService::METHOD)?->syncFromStatus($topup);
+            } catch (\Throwable $e) {
+                \Log::warning('SNAP poll status gagal: ' . $e->getMessage(), [
+                    'order_id' => $topup->order_id,
+                ]);
+            }
+        }
+
+        $topup->refresh();
+
+        return response()->json([
+            'status' => $topup->status,
+            'paid' => $topup->status === Topup::STATUS_SUCCESS,
+            'expired' => $topup->isExpired(),
+            'balance' => (float) ($topup->student?->fresh()?->wallet_balance ?? 0),
+        ]);
     }
 
     /**

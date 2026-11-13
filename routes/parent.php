@@ -74,6 +74,17 @@ Route::prefix('parent')->name('parent.')->group(function () {
         // Tidak membuat transaksi baru — hanya membuka ulang URL yang tersimpan.
         Route::get('topup/{topup}/bayar', [ParentDashboardController::class, 'resumePayment'])->name('topup.resume');
 
+        // HALAMAN BAYAR VA (gateway direct/SNAP): nomor VA ditampilkan di
+        // portal kita sendiri. Halaman "How to Pay" DOKU tidak punya tautan
+        // kembali, jadi ortu tidak boleh dilempar ke sana sebagai halaman utama.
+        Route::get('topup/{topup}/va', [ParentDashboardController::class, 'showPayment'])->name('topup.pay');
+
+        // POLLING STATUS: dipanggil halaman bayar tiap beberapa detik supaya
+        // saldo masuk tanpa ortu harus refresh. Menembak Check Status DOKU.
+        Route::get('topup/{topup}/status', [ParentDashboardController::class, 'paymentStatus'])
+            ->middleware('throttle:30,1')
+            ->name('topup.status');
+
         // Multi-anak: tambahkan anak lain (3 data pembanding yang sama)
         Route::get('claim-child', [ParentDashboardController::class, 'showClaimChild'])->name('claim-child');
         Route::post('claim-child', [ParentDashboardController::class, 'claimChild'])
