@@ -8,6 +8,7 @@ use App\Http\Requests\ParentClaimRequest;
 use App\Models\Student;
 use App\Models\Topup;
 use App\Services\DokuTopupService;
+use App\Services\Gateways\DokuSnapGateway;
 use App\Services\Gateways\TopupGatewayManager;
 use App\Support\PaymentMethod;
 use Illuminate\Http\Request;
@@ -134,6 +135,10 @@ class ParentDashboardController extends Controller
             // Syarat 1 yang menegakkan kehendak admin: metode yang dimatikan
             // tidak pernah sampai ke layar, sekalipun kredensialnya lengkap.
             'allowedMethods' => $this->allowedTopupMethods(),
+            // Bank VA yang boleh dipilih ortu. Kosong = tidak ada bank siap
+            // pakai; view akan menyembunyikan pemilih bank dan gateway memakai
+            // channel default dari env (perilaku lama).
+            'allowedBanks' => $this->allowedBanks(),
             'min' => (int) config('kantin.parent_portal.topup_min', 10000),
             'max' => (int) config('kantin.parent_portal.topup_max', 5000000),
             // Batas pengajuan manual ditampilkan ke ortu (jangan hardcode di view).
@@ -153,11 +158,31 @@ class ParentDashboardController extends Controller
             // Daftar metode TIDAK ditulis ulang di sini (dulu `in:pending_manual,doku`)
             // supaya menambah metode ke-4/5 tidak perlu menyunting aturan ini.
             'method' => ['required', 'string', Rule::in(PaymentMethod::all())],
+            // Bank VA. Opsional: tagihan lama / klien yang belum mengirim
+            // bank tetap jalan dengan channel default env.
+            'bank' => ['nullable', 'string'],
         ], [
             'amount.min' => 'Nominal topup minimal Rp ' . number_format($min, 0, ',', '.') . '.',
             'amount.max' => 'Nominal topup maksimal Rp ' . number_format($max, 0, ',', '.') . '.',
             'method.in' => 'Metode pembayaran tidak dikenal.',
         ]);
+
+        // BANK: hanya channel yang benar-benar ditawarkan yang diterima.
+        // Request langsung dengan channel sembarang ditolak di sini, bukan
+        // diteruskan ke DOKU (yang akan menjawab error yang membingungkan).
+        $bank = trim((string) ($validated['bank'] ?? ''));
+
+        if ($bank !== '') {
+            if (! array_key_exists($bank, $this->allowedBanks())) {
+                return back()->withInput()->with('error',
+                    'Bank yang dipilih tidak tersedia. Silakan pilih bank lain.');
+            }
+        } else {
+            // Tanpa pilihan eksplisit → bank pertama yang tersedia, supaya
+            // kolom gateway_channel selalu terisi dan Check Status tidak
+            // menebak-nebak.
+            $bank = (string) (array_key_first($this->allowedBanks()) ?? '');
+        }
 
         // GERBANG TOGGLE ADMIN — lapis kedua setelah validasi.
         //
@@ -266,6 +291,12 @@ class ParentDashboardController extends Controller
         $topup->amount = (float) $validated['amount'];
         $topup->payment_method = $validated['method'];
         $topup->status = 'pending';
+        // Simpan bank SEBELUM createPayment: Check Status, notifikasi, dan
+        // halaman bayar semuanya butuh channel yang sama dengan saat VA
+        // dibuat. Tanpa ini tagihan menggantung tanpa jejak bank.
+        if ($bank !== '') {
+            $topup->gateway_channel = $bank;
+        }
         $topup->save();
 
         // TOPUP MANUAL: ortu langsung diarahkan ke halaman konfirmasi yang
@@ -436,6 +467,29 @@ class ParentDashboardController extends Controller
             DokuTopupService::METHOD => $this->resolveGateway(),
             default => null,
         };
+    }
+
+    /**
+     * Bank VA yang boleh dipilih ortu: [kode channel => label].
+     *
+     * Sumber tunggalnya config kantin.doku.snap.channels (lewat gateway), jadi
+     * menambah/mematikan bank tidak perlu menyentuh controller atau view.
+     * Bila gateway tidak tersedia (kredensial kosong / mode non-SNAP), daftar
+     * kosong — pemilih bank disembunyikan.
+     *
+     * @return array<string,string>
+     */
+    private function allowedBanks(): array
+    {
+        if (! PaymentMethod::isEnabled(DokuTopupService::METHOD)) {
+            return [];
+        }
+
+        if (! class_exists(DokuSnapGateway::class)) {
+            return [];
+        }
+
+        return DokuSnapGateway::selectableChannels();
     }
 
     /**

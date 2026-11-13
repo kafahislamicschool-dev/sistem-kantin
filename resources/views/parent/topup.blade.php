@@ -5,7 +5,11 @@
     </a>
 
     <form method="POST" action="{{ route('parent.topup.submit', $student) }}" class="space-y-4"
-          x-data="{ amount: '', method: '{{ $allowedMethods[0] ?? '' }}' }">
+          x-data="{
+              amount: '',
+              method: '{{ $allowedMethods[0] ?? '' }}',
+              bank: '{{ array_key_first($allowedBanks ?? []) ?? '' }}',
+          }">
         @csrf
 
         {{-- Info anak & saldo saat ini --}}
@@ -78,10 +82,35 @@
                         <span class="min-w-0">
                             <span class="block font-bold text-gray-900 text-sm">Pembayaran Online ({{ \App\Support\PaymentMethod::label($methodKey) }})</span>
                             <span class="block text-xs text-gray-400 font-medium">
-                                Diarahkan ke halaman bayar {{ \App\Support\PaymentMethod::label($methodKey) }} (VA, QRIS, e-wallet). Saldo otomatis.
+                                Pilih bank di bawah. Nomor Virtual Account muncul setelah tagihan dibuat. Saldo otomatis.
                             </span>
                         </span>
                     </label>
+
+                    {{-- PEMILIH BANK. Hanya tampil bila bank memang siap pakai
+                         (`$allowedBanks` dari config, bukan ditulis di sini).
+                         Radionya muncul/tersembunyi mengikuti metode yang
+                         dipilih supaya ortu tidak memilih bank lalu beralih
+                         ke topup manual dan bingung kenapa banknya diabaikan. --}}
+                    @if(! empty($allowedBanks))
+                        <div class="mt-2 rounded-2xl border-2 border-gray-200 bg-white p-4"
+                             x-show="method === '{{ $methodKey }}'" x-cloak>
+                            <p class="text-xs font-bold uppercase tracking-widest text-gray-400">Pilih Bank</p>
+                            <div class="mt-2 grid grid-cols-2 gap-2">
+                                @foreach($allowedBanks as $bankCode => $bankLabel)
+                                    <label class="tap flex items-center justify-center gap-2 py-3 rounded-xl border-2 cursor-pointer transition"
+                                           :class="bank === '{{ $bankCode }}' ? 'border-[#1A9BD5] bg-sky-50' : 'border-gray-200 bg-white'">
+                                        <input type="radio" name="bank" value="{{ $bankCode }}"
+                                               x-model="bank" class="text-[#1A9BD5] focus:ring-0">
+                                        <span class="font-bold text-sm text-gray-900">{{ $bankLabel }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <p class="mt-2 text-[11px] text-gray-400 font-medium">
+                                Pilih bank yang akan Anda pakai untuk transfer. Nomor VA berlaku di bank tersebut saja.
+                            </p>
+                        </div>
+                    @endif
                 @endif
             @endforeach
 
@@ -117,7 +146,7 @@
         </p>
         <p class="text-center text-xs text-gray-400 font-medium"
            x-show="method !== 'pending_manual'" x-cloak>
-            Diarahkan ke halaman bayar gateway. Saldo masuk otomatis setelah pembayaran berhasil.
+            Nomor Virtual Account muncul di halaman berikutnya. Saldo masuk otomatis setelah pembayaran berhasil.
         </p>
     </form>
 

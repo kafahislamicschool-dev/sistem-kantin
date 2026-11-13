@@ -138,6 +138,66 @@ class DokuSnapGateway implements TopupGateway
     }
 
     /**
+     * Channel yang dipakai untuk tagihan INI.
+     *
+     * Urutan keputusan:
+     *   1. topups.gateway_channel — pilihan ortu saat membuat tagihan.
+     *   2. config doku.snap.channel — fallback (mis. tagihan lama).
+     *
+     * Nomor channel WAJIB disimpan per tagihan: satu akun merchant melayani
+     * banyak bank, dan Check Status butuh channel yang sama dengan saat VA
+     * dibuat. Menebak dari config akan salah begitu ortu memilih bank lain.
+     */
+    private function channelFor(?Topup $topup): string
+    {
+        $saved = trim((string) ($topup?->gateway_channel ?? ''));
+
+        if ($saved !== '' && $this->isKnownChannel($saved)) {
+            return $saved;
+        }
+
+        return $this->channel();
+    }
+
+    /** Apakah channel ini terdaftar di peta config? */
+    private function isKnownChannel(string $channel): bool
+    {
+        return config("kantin.doku.snap.channels.{$channel}") !== null;
+    }
+
+    /**
+     * Daftar channel yang boleh dipilih ortu: [kode => label].
+     *
+     * Hanya channel yang `enabled` DAN punya merchant_bin + prefix lengkap
+     * yang dikembalikan — channel setengah jadi tidak boleh sampai ke layar,
+     * karena ujungnya tagihan menggantung yang tidak bisa dibayar.
+     *
+     * @return array<string,string>
+     */
+    public static function selectableChannels(): array
+    {
+        $map = (array) config('kantin.doku.snap.channels', []);
+        $result = [];
+
+        foreach ($map as $code => $meta) {
+            if (! is_array($meta) || empty($meta['enabled'])) {
+                continue;
+            }
+
+            $bin = trim((string) ($meta['merchant_bin'] ?? ''));
+            $prefix = trim((string) ($meta['prefix'] ?? ''));
+
+            if ($bin === '' || $prefix === '') {
+                continue;
+            }
+
+            $result[(string) $code] = (string) ($meta['label'] ?? $code);
+        }
+
+        return $result;
+    }
+
+    /**
      * Merchant BIN channel aktif, dari config kantin.doku.snap.channels.
      *
      * PENTING: yang dipakai sebagai partnerServiceId adalah MERCHANT BIN
@@ -330,7 +390,7 @@ class DokuSnapGateway implements TopupGateway
         $student = $topup->student;
         $dueMinutes = max(1, (int) config('kantin.doku.payment_due_minutes', 60));
 
-        $channel = $this->channel();
+        $channel = $this->channelFor($topup);
         $bin = $this->channelMerchantBin($channel);
         $prefix = $this->channelCustomerPrefix($channel);
 
@@ -342,6 +402,11 @@ class DokuSnapGateway implements TopupGateway
 
             return null;
         }
+
+        // Simpan channel per tagihan SEBELUM request: Check Status dan
+        // notifikasi butuh channel yang sama, dan tagihan tidak boleh
+        // menggantung tanpa jejak bank yang dipilih ortu.
+        $topup->gateway_channel = $channel;
 
         // partnerServiceId = MERCHANT BIN (bukan Partner Service ID) — di-pad
         // SPASI di kiri sampai 8 karakter. customerNo = Prefix Customer + digit

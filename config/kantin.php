@@ -102,12 +102,41 @@ return [
             //
             // Panjang customerNo maksimum 9 digit untuk BIN 6 digit (VA total
             // 16 digit); lebih dari itu ditolak 4032715.
+            // `label` = nama bank yang ditampilkan ke ortu.
+            // `enabled` = boleh dipilih ortu di portal. Matikan salah satu
+            // bila bank tersebut sedang gangguan — VA yang sudah terlanjur
+            // dibuat tetap bisa dibayar (nomornya tidak berubah).
             'channels' => [
-                'VIRTUAL_ACCOUNT_BCA' => ['merchant_bin' => env('DOKU_SNAP_BIN_BCA', '190089'), 'prefix' => env('DOKU_SNAP_PREFIX_BCA', '9')],
-                'VIRTUAL_ACCOUNT_BANK_MANDIRI' => ['merchant_bin' => env('DOKU_SNAP_BIN_MANDIRI', '861880'), 'prefix' => env('DOKU_SNAP_PREFIX_MANDIRI', '0')],
-                'VIRTUAL_ACCOUNT_BSI' => ['merchant_bin' => env('DOKU_SNAP_BIN_BSI', '202020'), 'prefix' => env('DOKU_SNAP_PREFIX_BSI', '2')],
-                'VIRTUAL_ACCOUNT_BNI' => ['merchant_bin' => env('DOKU_SNAP_BIN_BNI', '84923'), 'prefix' => env('DOKU_SNAP_PREFIX_BNI', '3')],
-                'VIRTUAL_ACCOUNT_BRI' => ['merchant_bin' => env('DOKU_SNAP_BIN_BRI', '139256'), 'prefix' => env('DOKU_SNAP_PREFIX_BRI', '6')],
+                'VIRTUAL_ACCOUNT_BCA' => [
+                    'label' => 'BCA',
+                    'enabled' => env('DOKU_SNAP_ON_BCA', true),
+                    'merchant_bin' => env('DOKU_SNAP_BIN_BCA', '190089'),
+                    'prefix' => env('DOKU_SNAP_PREFIX_BCA', '9'),
+                ],
+                'VIRTUAL_ACCOUNT_BANK_MANDIRI' => [
+                    'label' => 'Mandiri',
+                    'enabled' => env('DOKU_SNAP_ON_MANDIRI', true),
+                    'merchant_bin' => env('DOKU_SNAP_BIN_MANDIRI', '861880'),
+                    'prefix' => env('DOKU_SNAP_PREFIX_MANDIRI', '0'),
+                ],
+                'VIRTUAL_ACCOUNT_BSI' => [
+                    'label' => 'BSI',
+                    'enabled' => env('DOKU_SNAP_ON_BSI', true),
+                    'merchant_bin' => env('DOKU_SNAP_BIN_BSI', '202020'),
+                    'prefix' => env('DOKU_SNAP_PREFIX_BSI', '2'),
+                ],
+                'VIRTUAL_ACCOUNT_BNI' => [
+                    'label' => 'BNI',
+                    'enabled' => env('DOKU_SNAP_ON_BNI', true),
+                    'merchant_bin' => env('DOKU_SNAP_BIN_BNI', '84923'),
+                    'prefix' => env('DOKU_SNAP_PREFIX_BNI', '3'),
+                ],
+                'VIRTUAL_ACCOUNT_BRI' => [
+                    'label' => 'BRI',
+                    'enabled' => env('DOKU_SNAP_ON_BRI', true),
+                    'merchant_bin' => env('DOKU_SNAP_BIN_BRI', '139256'),
+                    'prefix' => env('DOKU_SNAP_PREFIX_BRI', '6'),
+                ],
             ],
             // Umur cache access token B2B (detik). Token DOKU 900s, cache
             // sengaja lebih pendek supaya refresh sebelum kedaluwarsa.
