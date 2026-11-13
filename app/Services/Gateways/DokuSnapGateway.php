@@ -738,9 +738,72 @@ class DokuSnapGateway implements TopupGateway
             'amount' => $amount,
             'invoice' => (string) ($vaData['trxId'] ?? $invoiceNumber),
             'trx_id' => (string) ($result['partnerReferenceNo'] ?? ($result['referenceNo'] ?? $invoiceNumber)),
-            'channel' => (string) ($result['additionalInfo']['channel'] ?? 'VIRTUAL_ACCOUNT_BCA'),
+            'channel' => $this->channelFromStatus($result, $vaData, $partnerServiceId, $invoiceNumber),
             'va_number' => (string) ($vaData['virtualAccountNo'] ?? $virtualAccountNo),
         ];
+    }
+
+    /**
+     * Channel pemilik VA ini, untuk disimpan ke topups.gateway_channel.
+     *
+     * JANGAN memakai default 'VIRTUAL_ACCOUNT_BCA': Check Status sering tidak
+     * mengembalikan additionalInfo.channel sama sekali, dan default BCA membuat
+     * tagihan BRI/Mandiri tercatat sebagai BCA.
+     *
+     * URUTAN PENTING — partnerServiceId didahulukan, bukan nilai tersimpan:
+     * Check Status BRI mengembalikan `additionalInfo.acquirer.id` ("BRI"),
+     * BUKAN `additionalInfo.channel`. Nilai tersimpan juga bisa sudah terlanjur
+     * salah dari kredit sebelumnya, sehingga mempercayainya lebih dulu akan
+     * mempertahankan kesalahan itu selamanya. Merchant BIN adalah bagian dari
+     * nomor VA itu sendiri, jadi paling tidak bisa salah.
+     */
+    private function channelFromStatus(array $result, array $vaData, string $partnerServiceId, string $invoiceNumber): string
+    {
+        // 1. Merchant BIN — intrinsik pada nomor VA.
+        $bin = trim($partnerServiceId);
+
+        if ($bin !== '') {
+            foreach ((array) config('kantin.doku.snap.channels', []) as $code => $meta) {
+                if (is_array($meta) && trim((string) ($meta['merchant_bin'] ?? '')) === $bin) {
+                    return (string) $code;
+                }
+            }
+        }
+
+        // 2. additionalInfo.channel bila ada.
+        $fromResponse = trim((string) ($result['additionalInfo']['channel'] ?? ''));
+
+        if ($fromResponse !== '' && $this->isKnownChannel($fromResponse)) {
+            return $fromResponse;
+        }
+
+        // 3. additionalInfo.acquirer.id — bentuk yang benar-benar dikirim BRI
+        //    ("BRI"), bukan kode channel penuh.
+        $acquirer = strtoupper(trim((string) ($result['additionalInfo']['acquirer']['id'] ?? '')));
+
+        if ($acquirer !== '') {
+            foreach ((array) config('kantin.doku.snap.channels', []) as $code => $meta) {
+                if (! is_array($meta)) {
+                    continue;
+                }
+
+                $label = strtoupper(trim((string) ($meta['label'] ?? '')));
+                $short = str_replace(['VIRTUAL_ACCOUNT_BANK_', 'VIRTUAL_ACCOUNT_'], '', (string) $code);
+
+                if ($label === $acquirer || $short === $acquirer) {
+                    return (string) $code;
+                }
+            }
+        }
+
+        // 4. Nilai tersimpan — paling akhir, karena bisa sudah terkorupsi.
+        $stored = trim((string) (Topup::where('order_id', $invoiceNumber)->value('gateway_channel') ?? ''));
+
+        if ($stored !== '' && $this->isKnownChannel($stored)) {
+            return $stored;
+        }
+
+        return '';
     }
 
     // ------------------------------------------------------------------
